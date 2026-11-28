@@ -75,7 +75,7 @@ describe("the production judge's calibration record", () => {
 		expect(prompt).toContain("(none listed)");
 		// A roster line with variants and one without.
 		expect(prompt).toContain("; also written Daniel Swafford");
-		expect(prompt).toMatch(/^- \w[^;\n]* \([^)\n]*\)$/m);
+		expect(prompt).toContain("\n- Ann Marsh (President)\n");
 		// A headline-only draft: nothing between the headline and the prose.
 		expect(prompt).toMatch(/HEADLINE: [^\n]+\n\n\n[^-\n]/);
 	});
