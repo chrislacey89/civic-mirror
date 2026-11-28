@@ -5,6 +5,7 @@ import {
 	prePublish,
 	toPublication,
 } from "./prePublish.ts";
+import { publicCommentCheck } from "./publicComment.ts";
 import {
 	type CheckContext,
 	type CodeCheck,
@@ -174,6 +175,87 @@ describe("gateEvidence", () => {
 			checks: [undecidedA1],
 		});
 		expect(gateEvidence(outcome)).toEqual(["A1: unchecked (no names list)"]);
+	});
+
+	it("when a code gate and A5 both fail, the code gate's line withholds its quote and names no one", () => {
+		const namesAResident: CodeCheck = {
+			owns: ["A1", "A5"],
+			run: () => ({
+				A1: {
+					outcome: "fail",
+					evidence:
+						'"Jane Doe" is in no source: "Jane Doe asked about the paving bid."',
+				},
+				A5: {
+					outcome: "fail",
+					evidence: "a resident at public comment is named: [name]",
+				},
+			}),
+		};
+		const outcome = checkDraft({
+			draft: complete,
+			context,
+			checks: [namesAResident],
+		});
+		expect(outcome).toMatchObject({ kind: "held", gateFails: ["A1", "A5"] });
+		const evidence = gateEvidence(outcome);
+		expect(evidence[0]).toBe("A1: quote withheld, A5 also fails");
+		expect(evidence.join("\n")).not.toContain("Jane Doe");
+	});
+
+	it("when an unchecked gate's reason quotes the draft and A5 fails, the line keeps only unchecked", () => {
+		const uncheckedQuotingDraft: CodeCheck = {
+			owns: ["A1", "A5"],
+			run: () => ({
+				A1: {
+					outcome: "unchecked",
+					reason:
+						'cannot be counted from the record: "Jane Doe asked about the paving bid."',
+				},
+				A5: {
+					outcome: "fail",
+					evidence: "a resident at public comment is named: [name]",
+				},
+			}),
+		};
+		const outcome = checkDraft({
+			draft: complete,
+			context,
+			checks: [uncheckedQuotingDraft],
+		});
+		const evidence = gateEvidence(outcome);
+		expect(evidence[0]).toBe("A1: unchecked");
+		expect(evidence.join("\n")).not.toContain("Jane Doe");
+	});
+
+	it("when code cannot place a name, A5's own unchecked line keeps its reason, which already blanks the name", () => {
+		const outcome = checkDraft({
+			draft: drafted("Bo Reed asked about flooding on Elm Street."),
+			context: {
+				...context,
+				input: {
+					...context.input,
+					sources: [
+						{
+							kind: "documents",
+							text: [
+								"Old Business",
+								"Ada Lovelace of Elm Engineering Inc. presented the bridge plans.",
+								"Bo Reed asked about flooding on Elm Street.",
+								"Adjournment",
+							].join("\n"),
+						},
+					],
+				},
+			},
+			checks: [publicCommentCheck],
+		});
+		expect(outcome).toMatchObject({ kind: "held", gateFails: ["A5"] });
+		const evidence = gateEvidence(outcome);
+		expect(evidence[0]).toBe(
+			'A5: unchecked (a name is on no officials list and has no role in the documents: "[name] asked about flooding on Elm Street." (name at 0))',
+		);
+		expect(evidence.join("\n")).not.toContain("Bo Reed");
 	});
 
 	it("is empty for a published outcome", () => {

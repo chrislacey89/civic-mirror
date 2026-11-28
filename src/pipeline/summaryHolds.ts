@@ -2,6 +2,7 @@ import { Data, Effect } from "effect";
 import {
 	checkDraft,
 	gateEvidence,
+	type RedactedEvidence,
 	toPublication,
 } from "#/pipeline/checks/prePublish.ts";
 import type { SummaryPublication, WriteUp } from "#/pipeline/checks/types.ts";
@@ -39,22 +40,19 @@ export function parseReleaseFile(text: string): WriteUp | null {
  * held, then each failing gate with its evidence. Evidence that spans lines
  * is joined with " / " so a meeting stays one line.
  *
- * Only A5 blanks resident names in its evidence; the other gates quote the
- * draft as written. So when A5 is among the failures, no evidence is printed
- * and the line shows the gate ids alone, so a list never un-redacts a name.
+ * `HeldSummary` carries only `RedactedEvidence`, so a list cannot print raw
+ * verdict text.
  */
 export function formatHeldSummaryLine(held: HeldSummary): string {
 	const where =
 		held.session === null ? held.bodySlug : `${held.bodySlug}/${held.session}`;
-	const namesResident = held.gateFails.some((fail) => fail.id === "A5");
 	const fails =
 		held.gateFails.length === 0
 			? "-"
 			: held.gateFails
-					.map((fail) =>
-						namesResident
-							? fail.id
-							: `${fail.id}: ${fail.evidence.replace(/\s*\n\s*/g, " / ")}`,
+					.map(
+						(fail) =>
+							`${fail.id}: ${fail.evidence.replace(/\s*\n\s*/g, " / ")}`,
 					)
 					.join("  |  ");
 	return [held.meetingDate, where, held.heldReason.padEnd(18), fails].join(
@@ -65,8 +63,11 @@ export function formatHeldSummaryLine(held: HeldSummary): string {
 /** Why `summaries:release` will not go ahead; nothing has been written. */
 export class ReleaseRefused extends Data.TaggedError("ReleaseRefused")<{
 	readonly message: string;
-	/** Lines to print under the message, such as each failed gate. */
-	readonly details: readonly string[];
+	/**
+	 * Lines to print under the message, such as each failed gate. They carry held
+	 * evidence, so they are `RedactedEvidence`, never raw verdict text.
+	 */
+	readonly details: readonly RedactedEvidence[];
 }> {}
 
 /** What `summaries:release` would do, before anything is written. */
