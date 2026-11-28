@@ -331,14 +331,26 @@ export function newPublication(outcome: PrePublishOutcome): SummaryPublication {
 export type RedactedEvidence = string & { readonly __redacted: unique symbol };
 
 /** One failed gate's evidence before redaction. */
-export interface GateFailEvidence<Id extends CheckId = GateId> {
+export type GateFailEvidence<Id extends CheckId = GateId> = {
 	readonly id: Id;
-	readonly evidence: string;
-	/** True when `evidence` quotes the draft; false for "unchecked (why)". */
-	readonly quotesDraft: boolean;
 	/** True when the judge's verdict, not code's, is the one that failed. */
 	readonly judged: boolean;
-}
+} & (
+	| {
+			/** The gate failed; `evidence` quotes the draft. */
+			readonly outcome: "fail";
+			readonly evidence: string;
+	  }
+	| {
+			/** The gate could not be checked; `reason` can quote the draft too. */
+			readonly outcome: "unchecked";
+			readonly reason: string;
+	  }
+	| {
+			/** No verdict reached this gate. */
+			readonly outcome: "missing";
+	  }
+);
 
 /**
  * The one place a resident's name is kept out of printed gate evidence. A
@@ -355,17 +367,18 @@ export function redactedEvidence(
 ): RedactedEvidence[] {
 	const namesResident = fails.some((fail) => fail.id === "A5");
 	return fails.map((fail): RedactedEvidence => {
-		if (!namesResident) return fail.evidence as RedactedEvidence;
-		if (fail.id !== "A5") {
+		if (fail.outcome === "missing") return "no verdict" as RedactedEvidence;
+		if (fail.outcome === "unchecked") {
 			// An unchecked reason can quote the draft too (A1's tally check does),
 			// so it keeps only its outcome while A5 fails.
-			if (fail.quotesDraft)
-				return "quote withheld, A5 also fails" as RedactedEvidence;
 			return (
-				fail.evidence.startsWith("unchecked") ? "unchecked" : fail.evidence
+				namesResident ? "unchecked" : `unchecked (${fail.reason})`
 			) as RedactedEvidence;
 		}
-		if (!fail.quotesDraft) return fail.evidence as RedactedEvidence;
+		if (!namesResident) return fail.evidence as RedactedEvidence;
+		if (fail.id !== "A5") {
+			return "quote withheld, A5 also fails" as RedactedEvidence;
+		}
 		return (
 			fail.judged
 				? "a name in the draft fails A5; quote withheld"
@@ -387,25 +400,25 @@ export function gateEvidence(outcome: PrePublishOutcome): RedactedEvidence[] {
 		if (verdict?.outcome === "fail") {
 			return {
 				id,
+				outcome: "fail",
 				evidence: verdict.evidence,
-				quotesDraft: true,
 				judged: false,
 			};
 		}
 		const judged =
 			typeof round?.judge === "object" ? round.judge.verdicts[id] : undefined;
 		if (judged?.outcome === "fail") {
-			return { id, evidence: judged.evidence, quotesDraft: true, judged: true };
+			return { id, outcome: "fail", evidence: judged.evidence, judged: true };
 		}
-		return {
-			id,
-			evidence:
-				verdict?.outcome === "unchecked"
-					? `unchecked (${verdict.reason})`
-					: "no verdict",
-			quotesDraft: false,
-			judged: false,
-		};
+		if (verdict?.outcome === "unchecked") {
+			return {
+				id,
+				outcome: "unchecked",
+				reason: verdict.reason,
+				judged: false,
+			};
+		}
+		return { id, outcome: "missing", judged: false };
 	});
 	const redacted = redactedEvidence(fails);
 	return fails.map(

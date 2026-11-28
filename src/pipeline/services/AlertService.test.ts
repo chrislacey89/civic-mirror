@@ -19,8 +19,8 @@ describe("AlertService", () => {
 			evidence: redactedEvidence([
 				{
 					id: "TRUNC",
+					outcome: "fail",
 					evidence: "TRUNC: approved three purchases for the",
-					quotesDraft: true,
 					judged: false,
 				},
 			]),

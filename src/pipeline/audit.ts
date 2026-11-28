@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { runCodeChecks } from "#/pipeline/checks/index.ts";
 import {
+	type GateFailEvidence,
 	type RedactedEvidence,
 	redactedEvidence,
 } from "#/pipeline/checks/prePublish.ts";
@@ -58,15 +59,22 @@ function auditSummaries(input: {
 				verdict.outcome === "pass" ? [] : [{ checkId, verdict }],
 			);
 			const evidence = redactedEvidence(
-				nonPasses.map(({ checkId, verdict }) => ({
-					id: checkId,
-					evidence:
+				nonPasses.map(
+					({ checkId, verdict }): GateFailEvidence<CheckId> =>
 						verdict.outcome === "fail"
-							? verdict.evidence
-							: `unchecked: ${verdict.reason}`,
-					quotesDraft: verdict.outcome === "fail",
-					judged: false,
-				})),
+							? {
+									id: checkId,
+									outcome: "fail",
+									evidence: verdict.evidence,
+									judged: false,
+								}
+							: {
+									id: checkId,
+									outcome: "unchecked",
+									reason: verdict.reason,
+									judged: false,
+								},
+				),
 			);
 			nonPasses.forEach(({ checkId }, i) => {
 				if (input.checkId !== undefined && checkId !== input.checkId) return;

@@ -1243,16 +1243,16 @@ function gateFailsOfBestRound(
 	const fails = GATE_IDS.flatMap((id): GateFailEvidence[] => {
 		const verdict = verdicts[id];
 		if (verdict === undefined || verdict.outcome === "pass") return [];
+		const isJudged = verdict === judged?.verdicts[id];
 		return [
-			{
-				id,
-				evidence:
-					verdict.outcome === "fail"
-						? verdict.evidence
-						: `unchecked (${verdict.reason})`,
-				quotesDraft: verdict.outcome === "fail",
-				judged: verdict === judged?.verdicts[id],
-			},
+			verdict.outcome === "fail"
+				? { id, outcome: "fail", evidence: verdict.evidence, judged: isJudged }
+				: {
+						id,
+						outcome: "unchecked",
+						reason: verdict.reason,
+						judged: isJudged,
+					},
 		];
 	});
 	const evidence = redactedEvidence(fails);
