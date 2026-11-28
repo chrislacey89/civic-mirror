@@ -5,6 +5,7 @@ import {
 	prePublish,
 	toPublication,
 } from "./prePublish.ts";
+import { publicCommentCheck } from "./publicComment.ts";
 import {
 	type CheckContext,
 	type CodeCheck,
@@ -225,6 +226,36 @@ describe("gateEvidence", () => {
 		const evidence = gateEvidence(outcome);
 		expect(evidence[0]).toBe("A1: unchecked");
 		expect(evidence.join("\n")).not.toContain("Jane Doe");
+	});
+
+	it("when code cannot place a name, A5's own unchecked line keeps its reason, which already blanks the name", () => {
+		const outcome = checkDraft({
+			draft: drafted("Bo Reed asked about flooding on Elm Street."),
+			context: {
+				...context,
+				input: {
+					...context.input,
+					sources: [
+						{
+							kind: "documents",
+							text: [
+								"Old Business",
+								"Ada Lovelace of Elm Engineering Inc. presented the bridge plans.",
+								"Bo Reed asked about flooding on Elm Street.",
+								"Adjournment",
+							].join("\n"),
+						},
+					],
+				},
+			},
+			checks: [publicCommentCheck],
+		});
+		expect(outcome).toMatchObject({ kind: "held", gateFails: ["A5"] });
+		const evidence = gateEvidence(outcome);
+		expect(evidence[0]).toBe(
+			'A5: unchecked (a name is on no officials list and has no role in the documents: "[name] asked about flooding on Elm Street." (name at 0))',
+		);
+		expect(evidence.join("\n")).not.toContain("Bo Reed");
 	});
 
 	it("is empty for a published outcome", () => {

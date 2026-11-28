@@ -370,9 +370,11 @@ export function redactedEvidence(
 		if (fail.outcome === "missing") return "no verdict" as RedactedEvidence;
 		if (fail.outcome === "unchecked") {
 			// An unchecked reason can quote the draft too (A1's tally check does),
-			// so it keeps only its outcome while A5 fails.
+			// so it keeps only its outcome while A5 is among the failures. Code's
+			// own A5 reason blanks the name, so it prints in full.
+			const blanked = fail.id === "A5" && !fail.judged;
 			return (
-				namesResident ? "unchecked" : `unchecked (${fail.reason})`
+				namesResident && !blanked ? "unchecked" : `unchecked (${fail.reason})`
 			) as RedactedEvidence;
 		}
 		if (!namesResident) return fail.evidence as RedactedEvidence;
