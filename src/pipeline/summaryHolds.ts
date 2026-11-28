@@ -2,6 +2,7 @@ import { Data, Effect } from "effect";
 import {
 	checkDraft,
 	gateEvidence,
+	type RedactedEvidence,
 	toPublication,
 } from "#/pipeline/checks/prePublish.ts";
 import type { SummaryPublication, WriteUp } from "#/pipeline/checks/types.ts";
@@ -62,8 +63,11 @@ export function formatHeldSummaryLine(held: HeldSummary): string {
 /** Why `summaries:release` will not go ahead; nothing has been written. */
 export class ReleaseRefused extends Data.TaggedError("ReleaseRefused")<{
 	readonly message: string;
-	/** Lines to print under the message, such as each failed gate. */
-	readonly details: readonly string[];
+	/**
+	 * Lines to print under the message, such as each failed gate. They carry held
+	 * evidence, so they are `RedactedEvidence`, never raw verdict text.
+	 */
+	readonly details: readonly RedactedEvidence[];
 }> {}
 
 /** What `summaries:release` would do, before anything is written. */
