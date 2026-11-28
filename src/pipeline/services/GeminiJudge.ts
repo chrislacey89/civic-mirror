@@ -205,6 +205,11 @@ const FINGERPRINT_PROBES: readonly JudgeInput[] = [
 	},
 ];
 
+/** The fingerprint of the judge `createGeminiJudge` builds for `modelId`. */
+export function geminiJudgeFingerprint(modelId: string): string {
+	return judgeFingerprint({ model: modelId, ...judgeFingerprintMaterial() });
+}
+
 /**
  * What the fingerprint hashes besides the model id: the system prompt and the
  * user prompt as built for each fixed input (template, writer inputs and
@@ -225,11 +230,6 @@ export function judgeFingerprintMaterial(): {
 			outputSchema: asSchema(judgeOutputSchema).jsonSchema,
 		},
 	};
-}
-
-/** The fingerprint of the judge `createGeminiJudge` builds for `modelId`. */
-export function geminiJudgeFingerprint(modelId: string): string {
-	return judgeFingerprint({ model: modelId, ...judgeFingerprintMaterial() });
 }
 
 /**
