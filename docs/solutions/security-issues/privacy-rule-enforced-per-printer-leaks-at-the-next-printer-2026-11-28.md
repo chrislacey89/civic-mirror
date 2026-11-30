@@ -65,7 +65,7 @@ const namesResident = held.gateFails.some((fail) => fail.id === "A5");
 // … namesResident ? fail.id : `${fail.id}: ${fail.evidence…}`
 ```
 
-**After** (the printer cannot redact, and cannot skip redaction):
+**After**
 
 ```typescript
 readonly evidence: RedactedEvidence;   // HeldSummary
