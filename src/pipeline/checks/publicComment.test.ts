@@ -212,6 +212,7 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Mayor Ada Lovelace of Stinesville spoke.",
 		"Fire Chief Ada Lovelace of Richland Township spoke.",
 		"Ada Lovelace, Fire Chief of Richland Township, spoke about the bar.",
+		"Ada Lovelace, director of the school corporation, spoke about the bar.",
 		"Assistant Town Manager Ada Lovelace spoke about the bar.",
 		"Chief of Police Ada Lovelace spoke about the bar.",
 		"Superintendent of Schools Ada Lovelace spoke about the bar.",
