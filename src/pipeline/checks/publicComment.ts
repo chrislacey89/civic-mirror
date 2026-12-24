@@ -233,12 +233,22 @@ const ORG_AFTER =
 
 /**
  * The body or organisation written after a name, or nothing. It ends with its
- * sentence or with "St." or "Dr." closing a street's name. One that ends in a
+ * sentence, with "St." or "Dr." closing a street's name, or with a line that
+ * ends on a street word, which may have no period. Any other line break is a
+ * wrapped line. One that ends in a
  * street word is a road ("of County Road 12"), and a road's name inside it is
  * left out ("of County Road South").
  */
 function bodyAfter(after: string): string {
-	const sentence = sentencesOf(after.match(ORG_AFTER)?.[1] ?? "")[0] ?? "";
+	const lines = after.split("\n");
+	const road = lines.findIndex((line) =>
+		STREET_WORDS.has(wordsOf(line).at(-1) ?? ""),
+	);
+	const written = lines
+		.slice(0, road === -1 ? undefined : road + 1)
+		.join(" ")
+		.replace(/\s+/g, " ");
+	const sentence = sentencesOf(written.match(ORG_AFTER)?.[1] ?? "")[0] ?? "";
 	const body = sentence.split(AFTER_STREET_ABBREVIATION)[0] ?? "";
 	return STREET_WORDS.has(wordsOf(body).at(-1) ?? "")
 		? ""
@@ -382,17 +392,18 @@ function hasRoleBeside(
 	text: string,
 	organisations: boolean,
 ): boolean {
-	const flat = text.replace(/\s+/g, " ");
 	const occurrence = new RegExp(
-		String.raw`((?:[^\s.;:!?]+ ){0,3})${escaped(name)}(?![\p{L}])`,
+		String.raw`((?:[^\s.;:!?]+\s+){0,3})${escaped(name).replaceAll(" ", "\\s+")}(?![\p{L}])`,
 		"gu",
 	);
 	const words = new Set([...ROLE_WORDS, ...ORG_WORDS]);
 	const clears = (run: string) =>
 		organisations ? hasAny(run, words) : hasOffice(run);
-	return [...flat.matchAll(occurrence)].some((match) => {
-		const after = flat.slice(match.index + match[0].length);
-		const before = withoutAnothersTitle(capitalisedRunBefore(match[1] ?? ""));
+	return [...text.matchAll(occurrence)].some((match) => {
+		const rest = text.slice(match.index + match[0].length);
+		const after = rest.replace(/\s+/g, " ");
+		const written = (match[1] ?? "").replace(/\s+/g, " ");
+		const before = withoutAnothersTitle(capitalisedRunBefore(written));
 		// A clause that opens with a house number is an address, not a title.
 		const clause = after.match(/^,(?!\s*\d+\p{L}?\s)\s*([^,.;]+)/u)?.[1] ?? "";
 		// The title must clear as written, where a road's words still end it, and
@@ -402,11 +413,11 @@ function hasRoleBeside(
 		);
 		return (
 			clears(withoutRoadNames(before)) ||
-			isOfficerOfBodyAfter(before, after) ||
+			isOfficerOfBodyAfter(before, rest) ||
 			/^,\s*(?:representing|on behalf of)\b/i.test(after) ||
 			opensWithTitle ||
 			(organisations && isGroupName(clause)) ||
-			(organisations && hasAny(bodyAfter(after), ORG_WORDS))
+			(organisations && hasAny(bodyAfter(rest), ORG_WORDS))
 		);
 	});
 }

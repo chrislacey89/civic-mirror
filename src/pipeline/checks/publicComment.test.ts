@@ -201,6 +201,8 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"School Principal Ada Lovelace of Elm Street.\nCounty Commissioner Bo Reed replied.",
 		"School Coach Ada Lovelace of Main St. Town Manager Bo Reed replied.",
 		"School Coach Ada Lovelace of Elm Dr. County Commissioner Bo Reed replied.",
+		"School Coach Ada Lovelace of Elm Street\nTown Manager Bo Reed replied.",
+		"School Coach Ada Lovelace of Main St\nTown Manager Bo Reed replied.",
 		"School Coach Ada Lovelace of County Road 12 spoke.",
 		"State Street Manager Ada Lovelace spoke about the bar.",
 		"Court Street President Ada Lovelace spoke about the bar.",
@@ -528,6 +530,28 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 		expect(
 			publicCommentCheck.run(
 				draftOf("Ada Lovelace presented to the council."),
+				contextOf(minutes),
+			).A5,
+		).toEqual({ outcome: "pass" });
+	});
+
+	it("ends an organisation at a line that ends on a street word", () => {
+		const minutes =
+			"Old Business\nAda Lovelace of Elm Street\nTown Council adjourned.\nAdjournment";
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke on flooding."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("unchecked");
+	});
+
+	it("reads a name, title and body wrapped across lines as one", () => {
+		const minutes =
+			"Privilege of the Floor\nFire\nChief Ada\nLovelace of Richland\nTownship spoke.\nSupervisor Comments";
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke about the bar."),
 				contextOf(minutes),
 			).A5,
 		).toEqual({ outcome: "pass" });
