@@ -140,7 +140,8 @@ const BODY_QUALIFIERS: ReadonlySet<string> = new Set(
 /**
  * `text` without roads' names: a street word with the capitalised words and
  * the one word written before it ("County Line Road", "State Street"), and a
- * numbered highway with its "State" or "County" ("State Highway 46"). "Court"
+ * numbered highway with its "State" or "County" ("State Highway 46"). A street
+ * word before another ends no road: "Court" is the name in "Court Street". "Court"
  * and "Highway" also name bodies, so they end a road only after a capitalised
  * name ("Maple Court"), not after a government or title word ("County Court",
  * "Assistant Highway Director").
@@ -152,7 +153,7 @@ function withoutRoadNames(text: string): string {
 		)
 		.join("|");
 	const roadName = new RegExp(
-		String.raw`(?<![\p{L}'’-])(?:\p{Lu}[\p{L}'’-]* )*([\p{L}'’-]+) (${streetWords})(?![\p{L}])`,
+		String.raw`(?<![\p{L}'’-])(?:\p{Lu}[\p{L}'’-]* )*([\p{L}'’-]+) (${streetWords})(?![\p{L}])(?! (?:${streetWords})(?![\p{L}]))`,
 		"gu",
 	);
 	return text
