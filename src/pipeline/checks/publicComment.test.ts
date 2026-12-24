@@ -263,6 +263,25 @@ describe("every title the extractor knows, beside a government body in the secti
 	});
 });
 
+describe("every government word, beside a role title in the section", () => {
+	// "commissioners" is an office word too, so its row passes without the
+	// government list.
+	const words =
+		"city commission commissioners council county court department district federal highway police state town township utilities utility".split(
+			" ",
+		);
+
+	it.each(words)("passes A5 for %j alone", (word) => {
+		const minutes = `Privilege of the Floor\nAda Lovelace, director of the ${word}, spoke about the bar.\nSupervisor Comments`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke about the bar."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("pass");
+	});
+});
+
 describe("every shared body word, beside a role title in the section", () => {
 	const words = "board fire library parks school schools".split(" ");
 
