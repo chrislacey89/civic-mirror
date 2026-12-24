@@ -133,12 +133,30 @@ const BODY_QUALIFIERS: ReadonlySet<string> = new Set(
 );
 
 /**
+ * `text` without the words that make a road read as a government body: a
+ * numbered highway with its "State" or "County" ("State Highway 46"), and
+ * "Court" or "Highway" after a capitalised name ("Maple Court"). After a
+ * government or title word they stay: "County Court", "Assistant Highway
+ * Director".
+ */
+function withoutRoadNames(text: string): string {
+	return text
+		.replace(/(?:\b(?:state|county)\s+)?\bhighway\s+\d+/giu, "")
+		.replace(
+			/(\p{Lu}[\p{L}'’-]*) (?:Court|Highway)(?![\p{L}])/gu,
+			(road, name: string) =>
+				name === "The" || isTitleVocabulary(name) ? road : name,
+		);
+}
+
+/**
  * Whether `text` names a government body. A word written before a street word
- * is part of a road's name ("State Street"), not a body. "Highway" and "court"
- * end no road here: "County Highway Director" and "County Court" name bodies.
+ * is part of a road's name ("State Street"), not a body. A word before
+ * "highway" or "court" stays: "County Highway Director" and "County Court"
+ * name bodies, and `withoutRoadNames` drops the roads those two words end.
  */
 function hasGovernmentBody(text: string): boolean {
-	const body = wordsOf(text)
+	const body = wordsOf(withoutRoadNames(text))
 		.filter((_, index, words) => {
 			const next = words[index + 1] ?? "";
 			return !STREET_WORDS.has(next) || GOVERNMENT_WORDS.has(next);
@@ -282,7 +300,7 @@ function isBridge(word: string, previous: string): boolean {
  * thanked").
  */
 function ownTitle(clause: string): string {
-	const words = clause
+	const words = withoutRoadNames(clause)
 		.replace(/^\s*(?:an?|the)\s+/i, "")
 		.split(/[^\p{L}'’]+/u)
 		.filter((word) => word !== "");
