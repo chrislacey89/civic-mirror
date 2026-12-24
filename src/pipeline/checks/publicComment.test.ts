@@ -197,6 +197,10 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Engineer Ada Lovelace of Richland Township spoke about the bar.",
 		"Board Member Ada Lovelace of Richland Township spoke about the bar.",
 		"Fire Chief Ada Lovelace spoke about the bar.",
+		"Ada Lovelace, who asked the mayor about the bar, spoke.",
+		"Ada Lovelace, who asked the town manager about the bar, spoke.",
+		"Ada Lovelace, a teacher who thanked the mayor, spoke.",
+		"Ada Lovelace, whose neighbor is a county commissioner, spoke.",
 		"Friend of Ada Lovelace spoke about the bar.",
 		"The council thanked everyone. Ada Lovelace, 12 Elm Street, spoke about the bar.",
 	])("fails A5 when a role with no office or government body clears %j", (line) => {
@@ -214,6 +218,7 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Ada Lovelace, Fire Chief of Richland Township, spoke about the bar.",
 		"Ada Lovelace, director of the school corporation, spoke about the bar.",
 		"Assistant Town Manager Ada Lovelace spoke about the bar.",
+		"Ada Lovelace, the county highway director who oversees the bridge, spoke.",
 		"Chief of Police Ada Lovelace spoke about the bar.",
 		"Superintendent of Schools Ada Lovelace spoke about the bar.",
 		"Thanks for coming. County Commissioner Ada Lovelace spoke about the bridge.",

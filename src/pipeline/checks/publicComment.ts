@@ -211,14 +211,23 @@ function capitalisedRunBefore(before: string): string {
 }
 
 /**
+ * The part of a clause before "who": what follows says what the person did or
+ * whom they know, so an office there is someone else's ("a teacher who
+ * thanked the mayor").
+ */
+function beforeWho(clause: string): string {
+	return clause.split(/\bwho(?:se|m)?\b/i)[0] ?? "";
+}
+
+/**
  * Whether `text` writes a role or office beside `name`: a title in the
  * capitalised run of up to three words right before it ("County
  * Commissioner Ada Lovelace"), a clause after it
  * with a title in it ("Ada Lovelace, Highway Director,"), or "representing".
  * Without `organisations` (inside a marked section) a title clears a name
  * only as an office or beside a government word, so "president" or "member"
- * alone does not. The one title that reads its body from after the name is
- * `isOfficerOfBodyAfter`'s.
+ * alone does not, and an office after "who" is not theirs. The one title that
+ * reads its body from after the name is `isOfficerOfBodyAfter`'s.
  * With `organisations`, an organisation counts too, before or after
  * ("Ada Lovelace of Elm Engineering", "Ada Lovelace, financial consultants").
  * An address is neither.
@@ -239,12 +248,12 @@ function hasRoleBeside(
 	return [...flat.matchAll(occurrence)].some((match) => {
 		const after = flat.slice(match.index + match[0].length);
 		const before = capitalisedRunBefore(match[1] ?? "");
-		const clause = after.match(/^,\s*([^,.;]{1,80})/);
+		const clause = after.match(/^,\s*([^,.;]{1,80})/)?.[1] ?? "";
 		return (
 			clears(before) ||
 			isOfficerOfBodyAfter(before, after) ||
 			/^,\s*(?:representing|on behalf of)\b/i.test(after) ||
-			(clause !== null && clears(clause[1] ?? "")) ||
+			clears(organisations ? clause : beforeWho(clause)) ||
 			(organisations && hasAny(after.match(ORG_AFTER)?.[1] ?? "", ORG_WORDS))
 		);
 	});
