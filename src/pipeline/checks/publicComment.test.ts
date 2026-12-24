@@ -304,6 +304,30 @@ describe("every shared body word, beside a role title in the section", () => {
 	});
 });
 
+describe("every body qualifier, after the name of a shared body's officer", () => {
+	// The body word before the title differs from row to row. "board" is left
+	// out, since a title after it names no officer.
+	const rows = [
+		["City", "Fire"],
+		["Corporation", "Library"],
+		["County", "Parks"],
+		["Department", "School"],
+		["District", "Schools"],
+		["Town", "Fire"],
+		["Township", "Library"],
+	];
+
+	it.each(rows)("passes A5 for %j after a %j chief", (qualifier, body) => {
+		const minutes = `Privilege of the Floor\n${body} Chief Ada Lovelace of Richland ${qualifier} spoke about the bar.\nSupervisor Comments`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke about the bar."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("pass");
+	});
+});
+
 describe("publicCommentSection", () => {
 	it("gives the lines between a Privilege of the Floor heading and the next heading", () => {
 		const minutes = [
