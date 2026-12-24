@@ -441,6 +441,19 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 		).toBe("unchecked");
 	});
 
+	it.each([
+		"Ada Lovelace of Richland. Council members asked about flooding.",
+		"Ada Lovelace of County Road 12 asked about flooding.",
+	])("does not read an organisation after the name in %j", (line) => {
+		const minutes = `Old Business\n${line}\nAdjournment`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke on flooding."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("unchecked");
+	});
+
 	it("is unchecked on a transcript-only meeting for anyone not on the list", () => {
 		const ctx: CheckContext = {
 			...contextOf(null, [CLERK]),

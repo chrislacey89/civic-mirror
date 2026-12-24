@@ -157,9 +157,7 @@ function hasOffice(text: string): boolean {
  * body written after it: "Fire Chief Ada Lovelace of Richland Township". The
  * title must follow a shared body word, because a resident is "of Richland
  * Township" too ("Engineer Ada Lovelace of Richland Township"). "Board" is
- * left out, since "board member" is as common in a private group. The body
- * ends with its sentence, and one that ends in a street word is a road
- * ("of County Road 12").
+ * left out, since "board member" is as common in a private group.
  */
 function isOfficerOfBodyAfter(before: string, after: string): boolean {
 	const words = wordsOf(before);
@@ -169,12 +167,7 @@ function isOfficerOfBodyAfter(before: string, after: string): boolean {
 			SHARED_BODY_WORDS.has(word) &&
 			SECTION_ROLE_WORDS.has(words[index + 1] ?? ""),
 	);
-	const body = sentencesOf(after.match(ORG_AFTER)?.[1] ?? "")[0] ?? "";
-	return (
-		hasBodyTitle &&
-		!STREET_WORDS.has(wordsOf(body).at(-1) ?? "") &&
-		hasAny(body, BODY_QUALIFIERS)
-	);
+	return hasBodyTitle && hasAny(bodyAfter(after), BODY_QUALIFIERS);
 }
 
 /** Words an organisation's name ends with or contains, never a street's. */
@@ -199,6 +192,15 @@ function hasAny(text: string, words: ReadonlySet<string>): boolean {
 /** An organisation written after of, with, from or representing. */
 const ORG_AFTER =
 	/^,?\s*(?:of|with|from|for|representing|on behalf of)\s+((?:the\s+)?(?:\p{Lu}[\p{L}&.'’-]*\s*){1,6})/u;
+
+/**
+ * The body or organisation written after a name, or nothing. It ends with its
+ * sentence, and one that ends in a street word is a road ("of County Road 12").
+ */
+function bodyAfter(after: string): string {
+	const body = sentencesOf(after.match(ORG_AFTER)?.[1] ?? "")[0] ?? "";
+	return STREET_WORDS.has(wordsOf(body).at(-1) ?? "") ? "" : body;
+}
 
 /**
  * The capitalised words written directly before a name, with nothing else
@@ -291,7 +293,7 @@ function hasRoleBeside(
 			isOfficerOfBodyAfter(before, after) ||
 			/^,\s*(?:representing|on behalf of)\b/i.test(after) ||
 			clears(organisations ? clause : ownTitleClause(clause)) ||
-			(organisations && hasAny(after.match(ORG_AFTER)?.[1] ?? "", ORG_WORDS))
+			(organisations && hasAny(bodyAfter(after), ORG_WORDS))
 		);
 	});
 }
