@@ -385,7 +385,7 @@ function hasRoleBeside(
 		const before = withoutAnothersTitle(capitalisedRunBefore(match[1] ?? ""));
 		const clause = after.match(/^,\s*([^,.;]{1,80})/)?.[1] ?? "";
 		return (
-			clears(before) ||
+			clears(withoutRoadNames(before)) ||
 			isOfficerOfBodyAfter(before, after) ||
 			/^,\s*(?:representing|on behalf of)\b/i.test(after) ||
 			clears(ownTitle(clause, organisations ? words : SECTION_ROLE_WORDS)) ||

@@ -578,6 +578,17 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 		).toBe("unchecked");
 	});
 
+	it("does not read an organisation from a road's name before the name", () => {
+		const minutes =
+			"Old Business\nCounty Road South Ada Lovelace spoke.\nAdjournment";
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke on flooding."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("unchecked");
+	});
+
 	it("reads an organisation whose name opens with St. after the name", () => {
 		const minutes =
 			"Old Business\nAda Lovelace with St. Elm Bank asked about flooding.\nAdjournment";
