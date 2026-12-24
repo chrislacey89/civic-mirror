@@ -343,12 +343,20 @@ function ownTitle(clause: string, clearing: ReadonlySet<string>): string {
 }
 
 /**
- * Whether the whole clause is one word and an organisation word, a group
- * written in lowercase: "financial consultants".
+ * Whether the whole clause is one word and a plural organisation word, a group
+ * written in lowercase: "financial consultants". A government body is no such
+ * group ("thanked police").
  */
 function isGroupName(clause: string): boolean {
 	const words = clause.trim().split(/\s+/);
-	return words.length === 2 && ORG_WORDS.has(words[1]?.toLowerCase() ?? "");
+	const group = words[1]?.toLowerCase() ?? "";
+	return (
+		words.length === 2 &&
+		ORG_WORDS.has(group) &&
+		group.endsWith("s") &&
+		!GOVERNMENT_WORDS.has(group) &&
+		!SHARED_BODY_WORDS.has(group)
+	);
 }
 
 /**

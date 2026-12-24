@@ -544,6 +544,21 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 	});
 
 	it.each([
+		"Ada Lovelace, thanked council, and left.",
+		"Ada Lovelace, thanking police, spoke.",
+		"Ada Lovelace, praised schools, spoke.",
+		"Ada Lovelace, called office, spoke.",
+	])("does not read a group's name in %j", (line) => {
+		const minutes = `Old Business\n${line}\nAdjournment`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke on flooding."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("unchecked");
+	});
+
+	it.each([
 		"Ada Lovelace, Elm Engineering, presented the plans.",
 		"Ada Lovelace, Town Engineer, presented the plans.",
 	])("resolves a person the documents write as %j", (line) => {
