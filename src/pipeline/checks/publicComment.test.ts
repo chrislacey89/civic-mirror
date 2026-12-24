@@ -210,6 +210,9 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Ada Lovelace, president of the State Highway 46 neighbors, spoke.",
 		"Ada Lovelace, manager of the Highway 46 bar, spoke.",
 		"Elm Highway President Ada Lovelace spoke.",
+		"Ada Lovelace, president of the County Line Road association, spoke.",
+		"School Coach Ada Lovelace of County Road South spoke.",
+		"School Coach Ada Lovelace of Town Hill Road East spoke.",
 		"Ada Lovelace, who asked the mayor about the bar, spoke.",
 		"Ada Lovelace, who asked the town manager about the bar, spoke.",
 		"Ada Lovelace, a teacher who thanked the mayor, spoke.",
@@ -529,6 +532,8 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 		"Ada Lovelace of Richland. Council members asked about flooding.",
 		"Ada Lovelace of Main St. Council members asked about flooding.",
 		"Ada Lovelace of County Road 12 asked about flooding.",
+		"Ada Lovelace of County Road South spoke.",
+		"Ada Lovelace of Town Hill Road East spoke.",
 	])("does not read an organisation after the name in %j", (line) => {
 		const minutes = `Old Business\n${line}\nAdjournment`;
 		expect(

@@ -133,35 +133,36 @@ const BODY_QUALIFIERS: ReadonlySet<string> = new Set(
 );
 
 /**
- * `text` without the words that make a road read as a government body: a
- * numbered highway with its "State" or "County" ("State Highway 46"), and
- * "Court" or "Highway" after a capitalised name ("Maple Court"). After a
- * government or title word they stay: "County Court", "Assistant Highway
- * Director".
+ * `text` without roads' names: a street word with the capitalised words and
+ * the one word written before it ("County Line Road", "State Street"), and a
+ * numbered highway with its "State" or "County" ("State Highway 46"). "Court"
+ * and "Highway" also name bodies, so they end a road only after a capitalised
+ * name ("Maple Court"), not after a government or title word ("County Court",
+ * "Assistant Highway Director").
  */
 function withoutRoadNames(text: string): string {
+	const streetWords = [...STREET_WORDS]
+		.map((word) =>
+			[...word].map((letter) => `[${letter}${letter.toUpperCase()}]`).join(""),
+		)
+		.join("|");
+	const roadName = new RegExp(
+		String.raw`(?<![\p{L}'’-])(?:\p{Lu}[\p{L}'’-]* )*([\p{L}'’-]+) (${streetWords})(?![\p{L}])`,
+		"gu",
+	);
 	return text
-		.replace(/(?:\b(?:state|county)\s+)?\bhighway\s+\d+/giu, "")
-		.replace(
-			/(\p{Lu}[\p{L}'’-]*) (?:Court|Highway)(?![\p{L}])/gu,
-			(road, name: string) =>
-				name === "The" || isTitleVocabulary(name) ? road : name,
-		);
+		.replace(roadName, (road, name: string, street: string) => {
+			const namesBody =
+				GOVERNMENT_WORDS.has(street.toLowerCase()) &&
+				(!/^\p{Lu}/u.test(name) || name === "The" || isTitleVocabulary(name));
+			return namesBody ? road : "";
+		})
+		.replace(/(?:\b(?:state|county)\s+)?\bhighway\s+\d+/giu, "");
 }
 
-/**
- * Whether `text` names a government body. A word written before a street word
- * is part of a road's name ("State Street"), not a body. A word before
- * "highway" or "court" stays: "County Highway Director" and "County Court"
- * name bodies, and `withoutRoadNames` drops the roads those two words end.
- */
+/** Whether `text` names a government body, outside any road's name. */
 function hasGovernmentBody(text: string): boolean {
-	const body = wordsOf(withoutRoadNames(text))
-		.filter((_, index, words) => {
-			const next = words[index + 1] ?? "";
-			return !STREET_WORDS.has(next) || GOVERNMENT_WORDS.has(next);
-		})
-		.join(" ");
+	const body = withoutRoadNames(text);
 	return (
 		hasAny(body, GOVERNMENT_WORDS) ||
 		(hasAny(body, SHARED_BODY_WORDS) && hasAny(body, BODY_QUALIFIERS))
@@ -230,13 +231,16 @@ const AFTER_STREET_ABBREVIATION = /(?<=\p{Lu}[\p{L}&.'’-]* (?:St|Dr)\.)\s+/u;
 
 /**
  * The body or organisation written after a name, or nothing. It ends with its
- * sentence or with "St." or "Dr." closing a street's name, and one that ends in
- * a street word is a road ("of County Road 12").
+ * sentence or with "St." or "Dr." closing a street's name. One that ends in a
+ * street word is a road ("of County Road 12"), and a road's name inside it is
+ * left out ("of County Road South").
  */
 function bodyAfter(after: string): string {
 	const sentence = sentencesOf(after.match(ORG_AFTER)?.[1] ?? "")[0] ?? "";
 	const body = sentence.split(AFTER_STREET_ABBREVIATION)[0] ?? "";
-	return STREET_WORDS.has(wordsOf(body).at(-1) ?? "") ? "" : body;
+	return STREET_WORDS.has(wordsOf(body).at(-1) ?? "")
+		? ""
+		: withoutRoadNames(body);
 }
 
 /**
