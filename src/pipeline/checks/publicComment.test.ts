@@ -199,6 +199,8 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Fire Chief Ada Lovelace spoke about the bar.",
 		"School Coach Ada Lovelace of Elm Street. Town Manager Bo Reed replied.",
 		"School Principal Ada Lovelace of Elm Street.\nCounty Commissioner Bo Reed replied.",
+		"School Coach Ada Lovelace of Main St. Town Manager Bo Reed replied.",
+		"School Coach Ada Lovelace of Elm Dr. County Commissioner Bo Reed replied.",
 		"School Coach Ada Lovelace of County Road 12 spoke.",
 		"State Street Manager Ada Lovelace spoke about the bar.",
 		"Court Street President Ada Lovelace spoke about the bar.",
@@ -509,6 +511,7 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 
 	it.each([
 		"Ada Lovelace of Richland. Council members asked about flooding.",
+		"Ada Lovelace of Main St. Council members asked about flooding.",
 		"Ada Lovelace of County Road 12 asked about flooding.",
 	])("does not read an organisation after the name in %j", (line) => {
 		const minutes = `Old Business\n${line}\nAdjournment`;
@@ -518,6 +521,17 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 				contextOf(minutes),
 			).A5?.outcome,
 		).toBe("unchecked");
+	});
+
+	it("reads an organisation whose name opens with St. after the name", () => {
+		const minutes =
+			"Old Business\nAda Lovelace with St. Elm Bank asked about flooding.\nAdjournment";
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke on flooding."),
+				contextOf(minutes),
+			).A5,
+		).toEqual({ outcome: "pass" });
 	});
 
 	it("is unchecked on a transcript-only meeting for anyone not on the list", () => {

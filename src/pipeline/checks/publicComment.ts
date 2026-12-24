@@ -204,11 +204,20 @@ const ORG_AFTER =
 	/^,?\s*(?:of|with|from|for|representing|on behalf of)\s+((?:the\s+)?(?:\p{Lu}[\p{L}&.'’-]*\s*){1,6})/u;
 
 /**
+ * The period after "St." or "Dr." where a capitalised word comes before it, so
+ * it ends a street's name ("Main St."). `sentencesOf` ends no sentence there.
+ * "St." that opens a name ("with St. Elm Bank") has no such word before it.
+ */
+const AFTER_STREET_ABBREVIATION = /(?<=\p{Lu}[\p{L}&.'’-]* (?:St|Dr)\.)\s+/u;
+
+/**
  * The body or organisation written after a name, or nothing. It ends with its
- * sentence, and one that ends in a street word is a road ("of County Road 12").
+ * sentence or with "St." or "Dr." closing a street's name, and one that ends in
+ * a street word is a road ("of County Road 12").
  */
 function bodyAfter(after: string): string {
-	const body = sentencesOf(after.match(ORG_AFTER)?.[1] ?? "")[0] ?? "";
+	const sentence = sentencesOf(after.match(ORG_AFTER)?.[1] ?? "")[0] ?? "";
+	const body = sentence.split(AFTER_STREET_ABBREVIATION)[0] ?? "";
 	return STREET_WORDS.has(wordsOf(body).at(-1) ?? "") ? "" : body;
 }
 
