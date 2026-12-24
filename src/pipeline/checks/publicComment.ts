@@ -143,7 +143,7 @@ const BODY_QUALIFIERS: ReadonlySet<string> = new Set(
  * numbered highway with its "State" or "County" ("State Highway 46"). A street
  * word before another ends no road: "Court" is the name in "Court Street". "Court"
  * and "Highway" also name bodies, so they end a road only after a capitalised
- * name ("Maple Court"), not after a government or title word ("County Court",
+ * name ("Maple Court"), not after a government or role word ("County Court",
  * "Assistant Highway Director").
  */
 function withoutRoadNames(text: string): string {
@@ -160,7 +160,10 @@ function withoutRoadNames(text: string): string {
 		.replace(roadName, (road, name: string, street: string) => {
 			const namesBody =
 				GOVERNMENT_WORDS.has(street.toLowerCase()) &&
-				(!/^\p{Lu}/u.test(name) || name === "The" || isTitleVocabulary(name));
+				(!/^\p{Lu}/u.test(name) ||
+					name === "The" ||
+					hasAny(name, ROLE_WORDS) ||
+					hasAny(name, GOVERNMENT_WORDS));
 			return namesBody ? road : "";
 		})
 		.replace(/(?:\b(?:state|county)\s+)?\bhighway\s+\d+/giu, "");
@@ -390,7 +393,8 @@ function hasRoleBeside(
 	return [...flat.matchAll(occurrence)].some((match) => {
 		const after = flat.slice(match.index + match[0].length);
 		const before = withoutAnothersTitle(capitalisedRunBefore(match[1] ?? ""));
-		const clause = after.match(/^,\s*([^,.;]+)/)?.[1] ?? "";
+		// A clause that opens with a house number is an address, not a title.
+		const clause = after.match(/^,(?!\s*\d+\p{L}?\s)\s*([^,.;]+)/u)?.[1] ?? "";
 		// The title must clear as written, where a road's words still end it, and
 		// without roads' names, so that none of them counts as a body.
 		const opensWithTitle = [clause, withoutRoadNames(clause)].every((reading) =>

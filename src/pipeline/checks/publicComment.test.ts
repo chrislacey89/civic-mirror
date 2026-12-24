@@ -205,6 +205,9 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"State Street Manager Ada Lovelace spoke about the bar.",
 		"Court Street President Ada Lovelace spoke about the bar.",
 		"Ada Lovelace, president of the Maple Court HOA, spoke.",
+		"Ada Lovelace, president of the Library Court HOA, spoke.",
+		"Ada Lovelace, president of the Circle Court HOA, spoke.",
+		"Ada Lovelace, president of the Lane Court HOA, spoke.",
 		"Ada Lovelace, manager of the Elm Court apartments, spoke.",
 		"Elm Court President Ada Lovelace spoke.",
 		"Ada Lovelace, president of the Court Street association, spoke.",
@@ -591,6 +594,8 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 		"Ada Lovelace, 4510 County Road 12, asked about flooding.",
 		"Ada Lovelace, 4510 West State Road 46, asked about flooding.",
 		"Ada Lovelace, County Road 12, asked about flooding.",
+		"Ada Lovelace, 12 State Route 46, asked about flooding.",
+		"Ada Lovelace, 12B Church Hill, asked about flooding.",
 	])("does not read an organisation after the name in %j", (line) => {
 		const minutes = `Old Business\n${line}\nAdjournment`;
 		expect(
