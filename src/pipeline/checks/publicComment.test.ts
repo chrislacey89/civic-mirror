@@ -528,6 +528,24 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 	});
 });
 
+describe("every organisation word, after a name on a meeting with no marked public comment", () => {
+	const words =
+		"advisors agency architects associates association authority bank board builders bureau chamber church city co college commission committee company concrete construction consultants consulting contracting contractors corp corporation council county department designers development district electric engineering engineers excavating fire foundation group hospital inc institute legion library llc llp ltd lumber office partners paving plumbing police realty school schools services state supply town township university utilities utility".split(
+			" ",
+		);
+
+	it.each(words)("passes A5 for %j", (word) => {
+		const organisation = `Elm ${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+		const minutes = `Old Business\nAda Lovelace of ${organisation} presented the bridge plans.\nAdjournment`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace presented to the council."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("pass");
+	});
+});
+
 describe("publicCommentCheck on a name written after the word from", () => {
 	it("is unchecked for a person with a street surname whom the documents write after from", () => {
 		const minutes =
