@@ -1,4 +1,9 @@
-import { failOrPass, passagesOf, sentencesOf } from "./figures.ts";
+import {
+	AFTER_STREET_ABBREVIATION,
+	failOrPass,
+	passagesOf,
+	sentencesOf,
+} from "./figures.ts";
 import { extractNames, namedIn, onOfficialsList, TITLES } from "./names.ts";
 import type { CheckContext, CodeCheck, WriteUp } from "./types.ts";
 
@@ -221,13 +226,6 @@ function hasAny(text: string, words: ReadonlySet<string>): boolean {
 /** An organisation written after of, with, from or representing. */
 const ORG_AFTER =
 	/^,?\s*(?:of|with|from|for|representing|on behalf of)\s+((?:the\s+)?(?:\p{Lu}[\p{L}&.'’-]*\s*){1,6})/u;
-
-/**
- * The period after "St." or "Dr." where a capitalised word comes before it, so
- * it ends a street's name ("Main St."). `sentencesOf` ends no sentence there.
- * "St." that opens a name ("with St. Elm Bank") has no such word before it.
- */
-const AFTER_STREET_ABBREVIATION = /(?<=\p{Lu}[\p{L}&.'’-]* (?:St|Dr)\.)\s+/u;
 
 /**
  * The body or organisation written after a name, or nothing. It ends with its

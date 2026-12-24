@@ -84,6 +84,14 @@ function wholeFigures(text: string): WrittenFigure[] {
 	});
 }
 
+/**
+ * The period after "St." or "Dr." where a capitalised word comes before it, so
+ * it ends a street's name ("Main St."). `sentencesOf` ends no sentence there.
+ * "St." that opens a name ("with St. Elm Bank") has no such word before it.
+ */
+export const AFTER_STREET_ABBREVIATION =
+	/(?<=\p{Lu}[\p{L}&.'’-]* (?:St|Dr)\.)\s+/u;
+
 /** A passage's sentences. A period after a common abbreviation ends none. */
 export function sentencesOf(passage: string): string[] {
 	return passage
@@ -446,6 +454,17 @@ const SAYS_UNSTATED =
 	/\b(?:no total|not (?:stated|read|given|announced)|unstated|did not (?:state|give|read|announce))\b/i;
 
 /**
+ * Whether the sum at `index` of `sentence` is said to be unstated. A street's
+ * closing "St." or "Dr." bounds what is read, since the words past it can be
+ * the next sentence's.
+ */
+function saidUnstated(sentence: string, index: number): boolean {
+	const before = sentence.slice(0, index).split(AFTER_STREET_ABBREVIATION);
+	const after = sentence.slice(index).split(AFTER_STREET_ABBREVIATION);
+	return SAYS_UNSTATED.test(`${before.at(-1)}${after[0]}`);
+}
+
+/**
  * G4: a sentence that names a ledger decision whose amount is "not stated"
  * (two naming words of its title) and gives a dollar figure no source
  * writes, without saying the sum is unstated.
@@ -459,7 +478,7 @@ function unstatedSums(
 	);
 	return ungrounded.flatMap(({ figure, sentence }) => {
 		if (!(figure.hasDollarSign || figure.hasScale)) return [];
-		if (SAYS_UNSTATED.test(sentence)) return [];
+		if (saidUnstated(sentence, figure.index)) return [];
 		const words = namingWords(sentence);
 		const decision = unstated.find(
 			(candidate) =>
