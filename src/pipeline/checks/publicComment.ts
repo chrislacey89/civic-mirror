@@ -316,11 +316,10 @@ function isBridge(word: string, previous: string): boolean {
  * The part of the clause after a name that can clear it: the title it opens
  * with, after an optional article ("the county highway
  * director"), bridging "of" and "for" ("Fire Chief of Richland Township").
- * Any other word ends the title, so a later office is not read as theirs
- * ("a member asking the mayor"). Nothing when the title has no `clearing` word
- * ("wife of the mayor"), or when it is about someone else: it runs into a
- * possessive ("the mayor's wife") or names a person ("a member Mayor Reed
- * thanked").
+ * Any other word ends the title. Nothing when that word is not "who", since
+ * the clause may then be about the title's holder ("the mayor asked her to
+ * wait"), when the title has no `clearing` word ("wife of the mayor"), or
+ * when it names a person ("Mayor Reed").
  */
 function ownTitle(clause: string, clearing: ReadonlySet<string>): string {
 	const words = clause
@@ -333,13 +332,14 @@ function ownTitle(clause: string, clearing: ReadonlySet<string>): string {
 			!(isTitleWord(word) || isBridge(word, words[index - 1] ?? "")),
 	);
 	const run = words.slice(0, end === -1 ? undefined : end);
-	const aboutAnother =
-		POSSESSIVE.test(words[end] ?? "") ||
-		run.some((word, index) => isNameAfterRole(word, run[index - 1] ?? ""));
+	const goesOn = (words[end] ?? "who") !== "who";
+	const namesAnother = run.some((word, index) =>
+		isNameAfterRole(word, run[index - 1] ?? ""),
+	);
 	const title = run
 		.filter((word, index) => !isBridge(word, run[index - 1] ?? ""))
 		.join(" ");
-	return !aboutAnother && hasAny(title, clearing) ? title : "";
+	return !goesOn && !namesAnother && hasAny(title, clearing) ? title : "";
 }
 
 /**
@@ -358,8 +358,8 @@ function isGroupName(clause: string): boolean {
  * with a title in it ("Ada Lovelace, Highway Director,"), or "representing".
  * Without `organisations` (inside a marked section) a title clears a name
  * only as an office or beside a government word, so "president" or "member"
- * alone does not. The clause after the name counts only as far as the title
- * it opens with, or with `organisations` as a whole when `isGroupName`. The
+ * alone does not. The clause after the name counts only when `ownTitle` reads
+ * a title in it, or with `organisations` as a whole when `isGroupName`. The
  * one title that reads its body from after the name is
  * `isOfficerOfBodyAfter`'s.
  * With `organisations`, an organisation counts too, before or after
@@ -382,7 +382,7 @@ function hasRoleBeside(
 	return [...flat.matchAll(occurrence)].some((match) => {
 		const after = flat.slice(match.index + match[0].length);
 		const before = withoutAnothersTitle(capitalisedRunBefore(match[1] ?? ""));
-		const clause = after.match(/^,\s*([^,.;]{1,80})/)?.[1] ?? "";
+		const clause = after.match(/^,\s*([^,.;]+)/)?.[1] ?? "";
 		// The title must clear as written, where a road's words still end it, and
 		// without roads' names, so that none of them counts as a body.
 		const opensWithTitle = [clause, withoutRoadNames(clause)].every((reading) =>

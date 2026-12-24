@@ -241,6 +241,8 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Ada Lovelace, a member of the mayor's fan club, spoke.",
 		"Ada Lovelace, a member Mayor Reed thanked, spoke.",
 		"Ada Lovelace, Mayor Reed asked her to wait, spoke.",
+		"Ada Lovelace, the mayor asked her to wait, spoke.",
+		"Ada Lovelace, a county commissioner told her to call.",
 		"Ada Lovelace, a member Bo Reed of the county council thanked, spoke.",
 		"Friend of Ada Lovelace spoke about the bar.",
 		"Mayor's Neighbor Ada Lovelace spoke.",
