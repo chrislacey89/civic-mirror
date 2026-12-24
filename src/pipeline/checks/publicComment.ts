@@ -294,16 +294,16 @@ function isBridge(word: string, previous: string): boolean {
 }
 
 /**
- * The part of the clause after a name that can clear it inside the section:
- * the title it opens with, after an optional article ("the county highway
+ * The part of the clause after a name that can clear it: the title it opens
+ * with, after an optional article ("the county highway
  * director"), bridging "of" and "for" ("Fire Chief of Richland Township").
  * Any other word ends the title, so a later office is not read as theirs
- * ("a member asking the mayor"). Nothing when the title has no role word
+ * ("a member asking the mayor"). Nothing when the title has no `clearing` word
  * ("wife of the mayor"), or when it is about someone else: it runs into a
  * possessive ("the mayor's wife") or names a person ("a member Mayor Reed
  * thanked").
  */
-function ownTitle(clause: string): string {
+function ownTitle(clause: string, clearing: ReadonlySet<string>): string {
 	const words = withoutRoadNames(clause)
 		.replace(/^\s*(?:an?|the)\s+/i, "")
 		.split(/[^\p{L}'’]+/u)
@@ -320,7 +320,16 @@ function ownTitle(clause: string): string {
 	const title = run
 		.filter((word, index) => !isBridge(word, run[index - 1] ?? ""))
 		.join(" ");
-	return !aboutAnother && hasAny(title, SECTION_ROLE_WORDS) ? title : "";
+	return !aboutAnother && hasAny(title, clearing) ? title : "";
+}
+
+/**
+ * Whether the whole clause is one word and an organisation word, a group
+ * written in lowercase: "financial consultants".
+ */
+function isGroupName(clause: string): boolean {
+	const words = clause.trim().split(/\s+/);
+	return words.length === 2 && ORG_WORDS.has(words[1]?.toLowerCase() ?? "");
 }
 
 /**
@@ -330,9 +339,10 @@ function ownTitle(clause: string): string {
  * with a title in it ("Ada Lovelace, Highway Director,"), or "representing".
  * Without `organisations` (inside a marked section) a title clears a name
  * only as an office or beside a government word, so "president" or "member"
- * alone does not, and the clause after the name counts only as far as the
- * title it opens with. The one title that
- * reads its body from after the name is `isOfficerOfBodyAfter`'s.
+ * alone does not. The clause after the name counts only as far as the title
+ * it opens with, or with `organisations` as a whole when `isGroupName`. The
+ * one title that reads its body from after the name is
+ * `isOfficerOfBodyAfter`'s.
  * With `organisations`, an organisation counts too, before or after
  * ("Ada Lovelace of Elm Engineering", "Ada Lovelace, financial consultants").
  * An address is neither.
@@ -358,7 +368,8 @@ function hasRoleBeside(
 			clears(before) ||
 			isOfficerOfBodyAfter(before, after) ||
 			/^,\s*(?:representing|on behalf of)\b/i.test(after) ||
-			clears(organisations ? withoutRoadNames(clause) : ownTitle(clause)) ||
+			clears(ownTitle(clause, organisations ? words : SECTION_ROLE_WORDS)) ||
+			(organisations && isGroupName(clause)) ||
 			(organisations && hasAny(bodyAfter(after), ORG_WORDS))
 		);
 	});

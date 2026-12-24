@@ -517,6 +517,32 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 		).toEqual({ outcome: "pass" });
 	});
 
+	it.each([
+		"Ada Lovelace, the mayor's wife, spoke.",
+		"Ada Lovelace, who asked the town council about flooding, spoke.",
+	])("does not read a title about someone else as theirs in %j", (line) => {
+		const minutes = `Old Business\n${line}\nAdjournment`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke on flooding."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("unchecked");
+	});
+
+	it.each([
+		"Ada Lovelace, Elm Engineering, presented the plans.",
+		"Ada Lovelace, Town Engineer, presented the plans.",
+	])("resolves a person the documents write as %j", (line) => {
+		const minutes = `Old Business\n${line}\nAdjournment`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace presented to the council."),
+				contextOf(minutes),
+			).A5,
+		).toEqual({ outcome: "pass" });
+	});
+
 	it("does not resolve a person by an organisation word that is not beside the name", () => {
 		const minutes =
 			"Old Business\nCouncil heard Ada Lovelace on flooding.\nAdjournment";
