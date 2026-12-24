@@ -236,14 +236,10 @@ function capitalisedRunBefore(before: string): string {
 	);
 }
 
-/**
- * Whether `word` may stand in a title: a capitalised word ("Monroe"), a body,
- * qualifier or street word ("county road"), or a role word.
- */
-function isTitleWord(word: string): boolean {
+/** Whether `word` is a role, body, qualifier or street word ("county road"). */
+function isTitleVocabulary(word: string): boolean {
 	const lower = word.toLowerCase();
 	return (
-		/^\p{Lu}/u.test(word) ||
 		ROLE_WORDS.has(lower) ||
 		GOVERNMENT_WORDS.has(lower) ||
 		SHARED_BODY_WORDS.has(lower) ||
@@ -252,23 +248,57 @@ function isTitleWord(word: string): boolean {
 	);
 }
 
+/** Whether `word` may stand in a title: a capitalised word ("Monroe") too. */
+function isTitleWord(word: string): boolean {
+	return /^\p{Lu}/u.test(word) || isTitleVocabulary(word);
+}
+
+/** "Mayor's", or the plural "commissioners'". */
+const POSSESSIVE = /(?:['’]s|s['’])$/u;
+
+/** A capitalised word after a role word is a person's name: "Mayor Reed". */
+function isNameAfterRole(word: string, previous: string): boolean {
+	return (
+		ROLE_WORDS.has(previous.toLowerCase()) &&
+		/^\p{Lu}/u.test(word) &&
+		!isTitleVocabulary(word)
+	);
+}
+
+/** "of" or "for" inside a title, and the "the" after one. */
+function isBridge(word: string, previous: string): boolean {
+	const bridge = /^(?:of|for)$/;
+	return bridge.test(word) || (word === "the" && bridge.test(previous));
+}
+
 /**
  * The part of the clause after a name that can clear it inside the section:
  * the title it opens with, after an optional article ("the county highway
  * director"), bridging "of" and "for" ("Fire Chief of Richland Township").
  * Any other word ends the title, so a later office is not read as theirs
  * ("a member asking the mayor"). Nothing when the title has no role word
- * ("wife of the mayor").
+ * ("wife of the mayor"), or when it is about someone else: it runs into a
+ * possessive ("the mayor's wife") or names a person ("a member Mayor Reed
+ * thanked").
  */
 function ownTitle(clause: string): string {
 	const words = clause
 		.replace(/^\s*(?:an?|the)\s+/i, "")
-		.replace(/\b(?:of|for)(?: the)?\s+/g, "")
-		.split(/[^\p{L}]+/u)
+		.split(/[^\p{L}'’]+/u)
 		.filter((word) => word !== "");
-	const end = words.findIndex((word) => !isTitleWord(word));
-	const title = words.slice(0, end === -1 ? undefined : end).join(" ");
-	return hasAny(title, SECTION_ROLE_WORDS) ? title : "";
+	const end = words.findIndex(
+		(word, index) =>
+			POSSESSIVE.test(word) ||
+			!(isTitleWord(word) || isBridge(word, words[index - 1] ?? "")),
+	);
+	const run = words.slice(0, end === -1 ? undefined : end);
+	const aboutAnother =
+		POSSESSIVE.test(words[end] ?? "") ||
+		run.some((word, index) => isNameAfterRole(word, run[index - 1] ?? ""));
+	const title = run
+		.filter((word, index) => !isBridge(word, run[index - 1] ?? ""))
+		.join(" ");
+	return !aboutAnother && hasAny(title, SECTION_ROLE_WORDS) ? title : "";
 }
 
 /**
