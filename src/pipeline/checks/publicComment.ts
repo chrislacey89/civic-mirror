@@ -157,7 +157,9 @@ function hasOffice(text: string): boolean {
  * body written after it: "Fire Chief Ada Lovelace of Richland Township". The
  * title must follow a shared body word, because a resident is "of Richland
  * Township" too ("Engineer Ada Lovelace of Richland Township"). "Board" is
- * left out, since "board member" is as common in a private group.
+ * left out, since "board member" is as common in a private group. The body
+ * ends with its sentence, and one that ends in a street word is a road
+ * ("of County Road 12").
  */
 function isOfficerOfBodyAfter(before: string, after: string): boolean {
 	const words = wordsOf(before);
@@ -167,8 +169,11 @@ function isOfficerOfBodyAfter(before: string, after: string): boolean {
 			SHARED_BODY_WORDS.has(word) &&
 			SECTION_ROLE_WORDS.has(words[index + 1] ?? ""),
 	);
+	const body = sentencesOf(after.match(ORG_AFTER)?.[1] ?? "")[0] ?? "";
 	return (
-		hasBodyTitle && hasAny(after.match(ORG_AFTER)?.[1] ?? "", BODY_QUALIFIERS)
+		hasBodyTitle &&
+		!STREET_WORDS.has(wordsOf(body).at(-1) ?? "") &&
+		hasAny(body, BODY_QUALIFIERS)
 	);
 }
 
