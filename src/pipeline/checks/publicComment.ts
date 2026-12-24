@@ -228,17 +228,8 @@ function capitalisedRunBefore(before: string): string {
 }
 
 /**
- * The part of a clause before "who": what follows says what the person did or
- * whom they know, so an office there is someone else's ("a teacher who
- * thanked the mayor").
- */
-function beforeWho(clause: string): string {
-	return clause.split(/\bwho(?:se|m)?\b/i)[0] ?? "";
-}
-
-/**
- * Whether `word` may stand in a title before its role word: a capitalised
- * word ("Monroe"), a body or qualifier word, or another role word.
+ * Whether `word` may stand in a title: a capitalised word ("Monroe"), a body,
+ * qualifier or street word ("county road"), or a role word.
  */
 function isTitleWord(word: string): boolean {
 	const lower = word.toLowerCase();
@@ -247,24 +238,28 @@ function isTitleWord(word: string): boolean {
 		ROLE_WORDS.has(lower) ||
 		GOVERNMENT_WORDS.has(lower) ||
 		SHARED_BODY_WORDS.has(lower) ||
-		BODY_QUALIFIERS.has(lower)
+		BODY_QUALIFIERS.has(lower) ||
+		STREET_WORDS.has(lower)
 	);
 }
 
 /**
  * The part of the clause after a name that can clear it inside the section:
- * all of it up to "who" when it starts with that person's title, after an
- * optional article ("the county highway director"), and nothing otherwise
- * ("wife of the mayor", "asking the mayor").
+ * the title it opens with, after an optional article ("the county highway
+ * director"), bridging "of" and "for" ("Fire Chief of Richland Township").
+ * Any other word ends the title, so a later office is not read as theirs
+ * ("a member asking the mayor"). Nothing when the title has no role word
+ * ("wife of the mayor").
  */
-function ownTitleClause(clause: string): string {
+function ownTitle(clause: string): string {
 	const words = clause
 		.replace(/^\s*(?:an?|the)\s+/i, "")
+		.replace(/\b(?:of|for)(?: the)?\s+/g, "")
 		.split(/[^\p{L}]+/u)
 		.filter((word) => word !== "");
 	const end = words.findIndex((word) => !isTitleWord(word));
-	const title = words.slice(0, end === -1 ? undefined : end);
-	return hasAny(title.join(" "), SECTION_ROLE_WORDS) ? beforeWho(clause) : "";
+	const title = words.slice(0, end === -1 ? undefined : end).join(" ");
+	return hasAny(title, SECTION_ROLE_WORDS) ? title : "";
 }
 
 /**
@@ -274,8 +269,8 @@ function ownTitleClause(clause: string): string {
  * with a title in it ("Ada Lovelace, Highway Director,"), or "representing".
  * Without `organisations` (inside a marked section) a title clears a name
  * only as an office or beside a government word, so "president" or "member"
- * alone does not, the clause after the name must start with the title, and an
- * office after "who" is not theirs. The one title that
+ * alone does not, and the clause after the name counts only as far as the
+ * title it opens with. The one title that
  * reads its body from after the name is `isOfficerOfBodyAfter`'s.
  * With `organisations`, an organisation counts too, before or after
  * ("Ada Lovelace of Elm Engineering", "Ada Lovelace, financial consultants").
@@ -302,7 +297,7 @@ function hasRoleBeside(
 			clears(before) ||
 			isOfficerOfBodyAfter(before, after) ||
 			/^,\s*(?:representing|on behalf of)\b/i.test(after) ||
-			clears(organisations ? clause : ownTitleClause(clause)) ||
+			clears(organisations ? clause : ownTitle(clause)) ||
 			(organisations && hasAny(bodyAfter(after), ORG_WORDS))
 		);
 	});
