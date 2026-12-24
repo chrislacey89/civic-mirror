@@ -358,7 +358,7 @@ function hasRoleBeside(
 			clears(before) ||
 			isOfficerOfBodyAfter(before, after) ||
 			/^,\s*(?:representing|on behalf of)\b/i.test(after) ||
-			clears(organisations ? clause : ownTitle(clause)) ||
+			clears(organisations ? withoutRoadNames(clause) : ownTitle(clause)) ||
 			(organisations && hasAny(bodyAfter(after), ORG_WORDS))
 		);
 	});

@@ -534,6 +534,9 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 		"Ada Lovelace of County Road 12 asked about flooding.",
 		"Ada Lovelace of County Road South spoke.",
 		"Ada Lovelace of Town Hill Road East spoke.",
+		"Ada Lovelace, 4510 County Road 12, asked about flooding.",
+		"Ada Lovelace, 4510 West State Road 46, asked about flooding.",
+		"Ada Lovelace, County Road 12, asked about flooding.",
 	])("does not read an organisation after the name in %j", (line) => {
 		const minutes = `Old Business\n${line}\nAdjournment`;
 		expect(
