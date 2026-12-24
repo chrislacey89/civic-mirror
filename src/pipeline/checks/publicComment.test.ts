@@ -204,6 +204,13 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Ada Lovelace, who asked the town manager about the bar, spoke.",
 		"Ada Lovelace, a teacher who thanked the mayor, spoke.",
 		"Ada Lovelace, whose neighbor is a county commissioner, spoke.",
+		"Ada Lovelace, asked the mayor about the bar.",
+		"Ada Lovelace, asking the mayor about the bar, spoke.",
+		"Ada Lovelace, and she asked the town manager about the bar.",
+		"Ada Lovelace, a resident that asked the mayor about the bar, spoke.",
+		"Ada Lovelace, wife of the mayor, spoke.",
+		"Ada Lovelace, a neighbor of the county commissioner, spoke.",
+		"Ada Lovelace, a teacher thanking the mayor, spoke.",
 		"Friend of Ada Lovelace spoke about the bar.",
 		"The council thanked everyone. Ada Lovelace, 12 Elm Street, spoke about the bar.",
 	])("fails A5 when a role with no office or government body clears %j", (line) => {

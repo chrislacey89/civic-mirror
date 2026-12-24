@@ -225,13 +225,45 @@ function beforeWho(clause: string): string {
 }
 
 /**
+ * Whether `word` may stand in a title before its role word: a capitalised
+ * word ("Monroe"), a body or qualifier word, or another role word.
+ */
+function isTitleWord(word: string): boolean {
+	const lower = word.toLowerCase();
+	return (
+		/^\p{Lu}/u.test(word) ||
+		ROLE_WORDS.has(lower) ||
+		GOVERNMENT_WORDS.has(lower) ||
+		SHARED_BODY_WORDS.has(lower) ||
+		BODY_QUALIFIERS.has(lower)
+	);
+}
+
+/**
+ * The part of the clause after a name that can clear it inside the section:
+ * all of it up to "who" when it starts with that person's title, after an
+ * optional article ("the county highway director"), and nothing otherwise
+ * ("wife of the mayor", "asking the mayor").
+ */
+function ownTitleClause(clause: string): string {
+	const words = clause
+		.replace(/^\s*(?:an?|the)\s+/i, "")
+		.split(/[^\p{L}]+/u)
+		.filter((word) => word !== "");
+	const end = words.findIndex((word) => !isTitleWord(word));
+	const title = words.slice(0, end === -1 ? undefined : end);
+	return hasAny(title.join(" "), SECTION_ROLE_WORDS) ? beforeWho(clause) : "";
+}
+
+/**
  * Whether `text` writes a role or office beside `name`: a title in the
  * capitalised run of up to three words right before it ("County
  * Commissioner Ada Lovelace"), a clause after it
  * with a title in it ("Ada Lovelace, Highway Director,"), or "representing".
  * Without `organisations` (inside a marked section) a title clears a name
  * only as an office or beside a government word, so "president" or "member"
- * alone does not, and an office after "who" is not theirs. The one title that
+ * alone does not, the clause after the name must start with the title, and an
+ * office after "who" is not theirs. The one title that
  * reads its body from after the name is `isOfficerOfBodyAfter`'s.
  * With `organisations`, an organisation counts too, before or after
  * ("Ada Lovelace of Elm Engineering", "Ada Lovelace, financial consultants").
@@ -258,7 +290,7 @@ function hasRoleBeside(
 			clears(before) ||
 			isOfficerOfBodyAfter(before, after) ||
 			/^,\s*(?:representing|on behalf of)\b/i.test(after) ||
-			clears(organisations ? clause : beforeWho(clause)) ||
+			clears(organisations ? clause : ownTitleClause(clause)) ||
 			(organisations && hasAny(after.match(ORG_AFTER)?.[1] ?? "", ORG_WORDS))
 		);
 	});
