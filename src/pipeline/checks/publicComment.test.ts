@@ -237,6 +237,10 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Ada Lovelace, Mayor Reed asked her to wait, spoke.",
 		"Ada Lovelace, a member Bo Reed of the county council thanked, spoke.",
 		"Friend of Ada Lovelace spoke about the bar.",
+		"Mayor's Neighbor Ada Lovelace spoke.",
+		"Mayor’s Neighbor Ada Lovelace spoke.",
+		"Mayor Reed's Neighbor Ada Lovelace spoke.",
+		"County Commissioners' Neighbor Ada Lovelace spoke.",
 		"The council thanked everyone. Ada Lovelace, 12 Elm Street, spoke about the bar.",
 	])("fails A5 when a role with no office or government body clears %j", (line) => {
 		expect(a5(line)).toBe("fail");
@@ -258,6 +262,7 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Superintendent of Schools Ada Lovelace spoke about the bar.",
 		"County Court Administrator Ada Lovelace spoke about the bar.",
 		"Thanks for coming. County Commissioner Ada Lovelace spoke about the bridge.",
+		"Town's Manager Ada Lovelace spoke about the bridge.",
 	])("passes A5 when an office or government body is beside %j", (line) => {
 		expect(a5(line)).toBe("pass");
 	});

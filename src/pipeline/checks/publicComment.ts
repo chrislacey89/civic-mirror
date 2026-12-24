@@ -278,6 +278,26 @@ function isTitleWord(word: string): boolean {
 /** "Mayor's", or the plural "commissioners'". */
 const POSSESSIVE = /(?:['’]s|s['’])$/u;
 
+/**
+ * `run` without any person's possessive and what stands before it: in
+ * "Mayor's Neighbor " the office is the mayor's. A possessive is a person's
+ * when it is a role word or no title vocabulary ("Reed's"); a body's
+ * ("Town's Manager ") stays.
+ */
+function withoutAnothersTitle(run: string): string {
+	const words = run.split(" ");
+	const last = words
+		.map((word) => {
+			const owner = word.replace(/['’]s?$/u, "");
+			return (
+				POSSESSIVE.test(word) &&
+				(ROLE_WORDS.has(owner.toLowerCase()) || !isTitleVocabulary(owner))
+			);
+		})
+		.lastIndexOf(true);
+	return words.slice(last + 1).join(" ");
+}
+
 /** A capitalised word after a role word is a person's name: "Mayor Reed". */
 function isNameAfterRole(word: string, previous: string): boolean {
 	return (
@@ -362,7 +382,7 @@ function hasRoleBeside(
 		organisations ? hasAny(run, words) : hasOffice(run);
 	return [...flat.matchAll(occurrence)].some((match) => {
 		const after = flat.slice(match.index + match[0].length);
-		const before = capitalisedRunBefore(match[1] ?? "");
+		const before = withoutAnothersTitle(capitalisedRunBefore(match[1] ?? ""));
 		const clause = after.match(/^,\s*([^,.;]{1,80})/)?.[1] ?? "";
 		return (
 			clears(before) ||
