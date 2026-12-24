@@ -189,6 +189,14 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Chief Ada Lovelace spoke about the bar.",
 		"Ada Lovelace, a member of the fire auxiliary, spoke about the bar.",
 		"Ada Lovelace, chair of the Elm neighbors, spoke about the bar.",
+		"Ada Lovelace, a school teacher, spoke about the bar.",
+		"Ada Lovelace, library assistant, spoke about the bar.",
+		"Ada Lovelace, a Richland Township school teacher, spoke about the bar.",
+		"Ada Lovelace, an assistant at the county library, spoke about the bar.",
+		"School Teacher Ada Lovelace of Richland Township spoke about the bar.",
+		"Engineer Ada Lovelace of Richland Township spoke about the bar.",
+		"Board Member Ada Lovelace of Richland Township spoke about the bar.",
+		"Fire Chief Ada Lovelace spoke about the bar.",
 		"Friend of Ada Lovelace spoke about the bar.",
 		"The council thanked everyone. Ada Lovelace, 12 Elm Street, spoke about the bar.",
 	])("fails A5 when a role with no office or government body clears %j", (line) => {
@@ -203,11 +211,34 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Ada Lovelace, representing Elm Paving, spoke about the bridge.",
 		"Mayor Ada Lovelace of Stinesville spoke.",
 		"Fire Chief Ada Lovelace of Richland Township spoke.",
+		"Ada Lovelace, Fire Chief of Richland Township, spoke about the bar.",
+		"Assistant Town Manager Ada Lovelace spoke about the bar.",
 		"Chief of Police Ada Lovelace spoke about the bar.",
 		"Superintendent of Schools Ada Lovelace spoke about the bar.",
 		"Thanks for coming. County Commissioner Ada Lovelace spoke about the bridge.",
 	])("passes A5 when an office or government body is beside %j", (line) => {
 		expect(a5(line)).toBe("pass");
+	});
+});
+
+/**
+ * Titles that never clear a name inside the section, even beside a
+ * government body: an honorific or "resident" is no role, and an owner, a
+ * teacher or an assistant there is a resident.
+ */
+const TITLES_THAT_NEVER_CLEAR = new Set(
+	"assistant dr mr mrs ms owner resident teacher".split(" "),
+);
+
+describe("every title the extractor knows, beside a government body in the section", () => {
+	it.each([...TITLES].sort())("decides %j on purpose", (word) => {
+		const minutes = `Privilege of the Floor\nAda Lovelace, ${word} of Richland Township, spoke about the bar.\nSupervisor Comments`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke about the bar."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe(TITLES_THAT_NEVER_CLEAR.has(word) ? "fail" : "pass");
 	});
 });
 

@@ -92,6 +92,14 @@ const ROLE_WORDS: ReadonlySet<string> = new Set(
 );
 
 /**
+ * The role words that may clear a name inside the public-comment section. A
+ * teacher or an assistant speaking there is a resident, whoever employs them.
+ */
+const SECTION_ROLE_WORDS: ReadonlySet<string> = new Set(
+	[...ROLE_WORDS].filter((word) => !["teacher", "assistant"].includes(word)),
+);
+
+/**
  * Offices that name a government body on their own. Inside the public-comment
  * section one of these beside a name reads as an official of another body
  * speaking. Any other title (manager, chief, director, chair, member) is
@@ -111,8 +119,9 @@ const GOVERNMENT_WORDS: ReadonlySet<string> = new Set(
 );
 
 /**
- * Words that name a government body only beside a qualifier or a title: a
- * private group has a board, a fire auxiliary or a library club too.
+ * Words that name a government body only beside a qualifier: a private group
+ * has a board, a fire auxiliary or a library club too, and a resident may be
+ * a school teacher.
  */
 const SHARED_BODY_WORDS: ReadonlySet<string> = new Set(
 	"fire school schools board parks library".split(" "),
@@ -125,21 +134,9 @@ const BODY_QUALIFIERS: ReadonlySet<string> = new Set(
 
 /** Whether `text` names a government body. */
 function hasGovernmentBody(text: string): boolean {
-	const words = wordsOf(text);
-	if (words.some((word) => GOVERNMENT_WORDS.has(word))) return true;
-	const shared = words.flatMap((word, index) =>
-		SHARED_BODY_WORDS.has(word) ? [index] : [],
-	);
-	if (shared.length === 0) return false;
-	// A title right after the body word ("fire chief", "school superintendent")
-	// names that body's officer; "board" is left out, since "board member"
-	// is as common in a private group.
 	return (
-		words.some((word) => BODY_QUALIFIERS.has(word)) ||
-		shared.some(
-			(index) =>
-				words[index] !== "board" && ROLE_WORDS.has(words[index + 1] ?? ""),
-		)
+		hasAny(text, GOVERNMENT_WORDS) ||
+		(hasAny(text, SHARED_BODY_WORDS) && hasAny(text, BODY_QUALIFIERS))
 	);
 }
 
@@ -151,7 +148,27 @@ function hasGovernmentBody(text: string): boolean {
 function hasOffice(text: string): boolean {
 	return (
 		hasAny(text, OFFICE_WORDS) ||
-		(hasAny(text, ROLE_WORDS) && hasGovernmentBody(text))
+		(hasAny(text, SECTION_ROLE_WORDS) && hasGovernmentBody(text))
+	);
+}
+
+/**
+ * Whether the name between `before` and `after` belongs to an officer of the
+ * body written after it: "Fire Chief Ada Lovelace of Richland Township". The
+ * title must follow a shared body word, because a resident is "of Richland
+ * Township" too ("Engineer Ada Lovelace of Richland Township"). "Board" is
+ * left out, since "board member" is as common in a private group.
+ */
+function isOfficerOfBodyAfter(before: string, after: string): boolean {
+	const words = wordsOf(before);
+	const hasBodyTitle = words.some(
+		(word, index) =>
+			word !== "board" &&
+			SHARED_BODY_WORDS.has(word) &&
+			SECTION_ROLE_WORDS.has(words[index + 1] ?? ""),
+	);
+	return (
+		hasBodyTitle && hasAny(after.match(ORG_AFTER)?.[1] ?? "", BODY_QUALIFIERS)
 	);
 }
 
@@ -200,7 +217,8 @@ function capitalisedRunBefore(before: string): string {
  * with a title in it ("Ada Lovelace, Highway Director,"), or "representing".
  * Without `organisations` (inside a marked section) a title clears a name
  * only as an office or beside a government word, so "president" or "member"
- * alone does not.
+ * alone does not. The one title that reads its body from after the name is
+ * `isOfficerOfBodyAfter`'s.
  * With `organisations`, an organisation counts too, before or after
  * ("Ada Lovelace of Elm Engineering", "Ada Lovelace, financial consultants").
  * An address is neither.
@@ -220,9 +238,11 @@ function hasRoleBeside(
 		organisations ? hasAny(run, words) : hasOffice(run);
 	return [...flat.matchAll(occurrence)].some((match) => {
 		const after = flat.slice(match.index + match[0].length);
+		const before = capitalisedRunBefore(match[1] ?? "");
 		const clause = after.match(/^,\s*([^,.;]{1,80})/);
 		return (
-			clears(capitalisedRunBefore(match[1] ?? "")) ||
+			clears(before) ||
+			isOfficerOfBodyAfter(before, after) ||
 			/^,\s*(?:representing|on behalf of)\b/i.test(after) ||
 			(clause !== null && clears(clause[1] ?? "")) ||
 			(organisations && hasAny(after.match(ORG_AFTER)?.[1] ?? "", ORG_WORDS))
