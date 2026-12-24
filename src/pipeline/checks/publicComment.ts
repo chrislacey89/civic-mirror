@@ -380,9 +380,9 @@ function isGroupName(clause: string): boolean {
  * Without `organisations` (inside a marked section) a title clears a name
  * only as an office or beside a government word, so "president" or "member"
  * alone does not. The clause after the name counts only when `ownTitle` reads
- * a title in it, or with `organisations` as a whole when `isGroupName`. The
- * one title that reads its body from after the name is
- * `isOfficerOfBodyAfter`'s.
+ * a title in it, or with `organisations` as a whole when `isGroupName`. No
+ * title is read from a clause longer than 80 characters. The one title that
+ * reads its body from after the name is `isOfficerOfBodyAfter`'s.
  * With `organisations`, an organisation counts too, before or after
  * ("Ada Lovelace of Elm Engineering", "Ada Lovelace, financial consultants").
  * An address is neither.
@@ -408,9 +408,11 @@ function hasRoleBeside(
 		const clause = after.match(/^,(?!\s*\d+\p{L}?\s)\s*([^,.;]+)/u)?.[1] ?? "";
 		// The title must clear as written, where a road's words still end it, and
 		// without roads' names, so that none of them counts as a body.
-		const opensWithTitle = [clause, withoutRoadNames(clause)].every((reading) =>
-			clears(ownTitle(reading, organisations ? words : SECTION_ROLE_WORDS)),
-		);
+		const opensWithTitle =
+			clause.length <= 80 &&
+			[clause, withoutRoadNames(clause)].every((reading) =>
+				clears(ownTitle(reading, organisations ? words : SECTION_ROLE_WORDS)),
+			);
 		return (
 			clears(withoutRoadNames(before)) ||
 			isOfficerOfBodyAfter(before, rest) ||

@@ -248,6 +248,7 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Ada Lovelace, Mayor Reed asked her to wait, spoke.",
 		"Ada Lovelace, the mayor asked her to wait, spoke.",
 		"Ada Lovelace, a county commissioner told her to call.",
+		"Ada Lovelace, member of the Board of Directors of the Elm Valley Community Foundation of Greater Monroe County, spoke.",
 		"Ada Lovelace, a member Bo Reed of the county council thanked, spoke.",
 		"Friend of Ada Lovelace spoke about the bar.",
 		"Mayor's Neighbor Ada Lovelace spoke.",
