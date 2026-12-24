@@ -328,6 +328,24 @@ describe("every body qualifier, after the name of a shared body's officer", () =
 	});
 });
 
+describe("every street word, ending a road written after a shared body's officer", () => {
+	const words =
+		"avenue ave boulevard blvd circle court ct drive dr highway lane ln parkway pike place pl road rd street st trail way".split(
+			" ",
+		);
+
+	it.each(words)("fails A5 for %j", (word) => {
+		const road = `County ${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+		const minutes = `Privilege of the Floor\nFire Chief Ada Lovelace of ${road} spoke about the bar.\nSupervisor Comments`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke about the bar."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("fail");
+	});
+});
+
 describe("publicCommentSection", () => {
 	it("gives the lines between a Privilege of the Floor heading and the next heading", () => {
 		const minutes = [
