@@ -258,6 +258,28 @@ describe("every title the extractor knows, beside a government body in the secti
 	});
 });
 
+describe("every shared body word, beside a role title in the section", () => {
+	const words = "board fire library parks school schools".split(" ");
+
+	const a5 = (body: string) => {
+		const minutes = `Privilege of the Floor\nAda Lovelace, director of the ${body}, spoke about the bar.\nSupervisor Comments`;
+		return publicCommentCheck.run(
+			draftOf("Ada Lovelace spoke about the bar."),
+			contextOf(minutes),
+		).A5?.outcome;
+	};
+
+	it.each(words)("fails A5 for %j with no qualifier", (word) => {
+		expect(a5(word)).toBe("fail");
+	});
+
+	// "corporation" names no government on its own, so the shared word has to
+	// count for the pair to clear.
+	it.each(words)("passes A5 for %j beside a qualifier", (word) => {
+		expect(a5(`${word} corporation`)).toBe("pass");
+	});
+});
+
 describe("publicCommentSection", () => {
 	it("gives the lines between a Privilege of the Floor heading and the next heading", () => {
 		const minutes = [
