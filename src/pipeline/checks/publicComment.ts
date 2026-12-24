@@ -322,7 +322,7 @@ function isBridge(word: string, previous: string): boolean {
  * thanked").
  */
 function ownTitle(clause: string, clearing: ReadonlySet<string>): string {
-	const words = withoutRoadNames(clause)
+	const words = clause
 		.replace(/^\s*(?:an?|the)\s+/i, "")
 		.split(/[^\p{L}'’]+/u)
 		.filter((word) => word !== "");
@@ -382,11 +382,16 @@ function hasRoleBeside(
 		const after = flat.slice(match.index + match[0].length);
 		const before = withoutAnothersTitle(capitalisedRunBefore(match[1] ?? ""));
 		const clause = after.match(/^,\s*([^,.;]{1,80})/)?.[1] ?? "";
+		// The title must clear as written, where a road's words still end it, and
+		// without roads' names, so that none of them counts as a body.
+		const opensWithTitle = [clause, withoutRoadNames(clause)].every((reading) =>
+			clears(ownTitle(reading, organisations ? words : SECTION_ROLE_WORDS)),
+		);
 		return (
 			clears(withoutRoadNames(before)) ||
 			isOfficerOfBodyAfter(before, after) ||
 			/^,\s*(?:representing|on behalf of)\b/i.test(after) ||
-			clears(ownTitle(clause, organisations ? words : SECTION_ROLE_WORDS)) ||
+			opensWithTitle ||
 			(organisations && isGroupName(clause)) ||
 			(organisations && hasAny(bodyAfter(after), ORG_WORDS))
 		);
