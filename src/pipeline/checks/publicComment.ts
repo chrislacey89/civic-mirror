@@ -132,11 +132,21 @@ const BODY_QUALIFIERS: ReadonlySet<string> = new Set(
 	"department county town township city district corporation".split(" "),
 );
 
-/** Whether `text` names a government body. */
+/**
+ * Whether `text` names a government body. A word written before a street word
+ * is part of a road's name ("State Street"), not a body. "Highway" and "court"
+ * end no road here: "County Highway Director" and "County Court" name bodies.
+ */
 function hasGovernmentBody(text: string): boolean {
+	const body = wordsOf(text)
+		.filter((_, index, words) => {
+			const next = words[index + 1] ?? "";
+			return !STREET_WORDS.has(next) || GOVERNMENT_WORDS.has(next);
+		})
+		.join(" ");
 	return (
-		hasAny(text, GOVERNMENT_WORDS) ||
-		(hasAny(text, SHARED_BODY_WORDS) && hasAny(text, BODY_QUALIFIERS))
+		hasAny(body, GOVERNMENT_WORDS) ||
+		(hasAny(body, SHARED_BODY_WORDS) && hasAny(body, BODY_QUALIFIERS))
 	);
 }
 

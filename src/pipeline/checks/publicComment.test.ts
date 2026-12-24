@@ -200,6 +200,8 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"School Coach Ada Lovelace of Elm Street. Town Manager Bo Reed replied.",
 		"School Principal Ada Lovelace of Elm Street.\nCounty Commissioner Bo Reed replied.",
 		"School Coach Ada Lovelace of County Road 12 spoke.",
+		"State Street Manager Ada Lovelace spoke about the bar.",
+		"Court Street President Ada Lovelace spoke about the bar.",
 		"Ada Lovelace, who asked the mayor about the bar, spoke.",
 		"Ada Lovelace, who asked the town manager about the bar, spoke.",
 		"Ada Lovelace, a teacher who thanked the mayor, spoke.",
@@ -231,6 +233,7 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Ada Lovelace, the county highway director who oversees the bridge, spoke.",
 		"Chief of Police Ada Lovelace spoke about the bar.",
 		"Superintendent of Schools Ada Lovelace spoke about the bar.",
+		"County Court Administrator Ada Lovelace spoke about the bar.",
 		"Thanks for coming. County Commissioner Ada Lovelace spoke about the bridge.",
 	])("passes A5 when an office or government body is beside %j", (line) => {
 		expect(a5(line)).toBe("pass");
