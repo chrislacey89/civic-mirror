@@ -23,6 +23,7 @@ todos.json
 .claude/.review-stamped
 .claude/.fix-findings-active
 .claude/.session
+.claude/.release-pending
 
 # lfg tracer artifacts
 test-results/
