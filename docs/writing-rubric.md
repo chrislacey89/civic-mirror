@@ -55,8 +55,13 @@ their text for scoring.
 - **A2. No opinion, no motive, no loaded words.** No "sparked debate",
   "controversial", "finally", "only", "merely", "sadly". Attribution verbs are
   *said*, *asked*, *told*, *voted*, *moved*; never *admitted*, *claimed*,
-  *insisted*, *pointed out*. *Test: circle every attribution verb and every
-  adjective of judgment.* (`william-zinsser-on-writing-well/references/writing-forms.md`;
+  *insisted*, *pointed out*. A plain inference a reporter would draw is fine: an
+  approved repair keeps a building in use; a road the town must rebuild is badly
+  worn. It fails when the draft states someone's judgment as fact without saying
+  who made it ("the new layout is safer", when that was the engineer's view), or
+  adds a benefit or purpose nobody raised ("to improve efficiency"). (Decided
+  2026-12-25.) *Test: circle every attribution verb and every adjective of
+  judgment.* (`william-zinsser-on-writing-well/references/writing-forms.md`;
   Process Watch prompt, "No loaded words")
 - **A3. No source artifacts leak.** The write-up never says "the transcript",
   "the minutes state", "an internal contradiction", or quotes a garbled caption

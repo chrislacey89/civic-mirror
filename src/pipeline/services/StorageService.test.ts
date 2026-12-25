@@ -6,7 +6,7 @@ import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { Effect } from "effect";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import * as schema from "#/db/schema.ts";
 import type { ScoredDramaCategory } from "#/lib/drama-levels.ts";
 import { checkDraft, toPublication } from "#/pipeline/checks/prePublish.ts";
@@ -19,6 +19,20 @@ import {
 	StorageService,
 	StorageServiceLive,
 } from "./StorageService.ts";
+
+// Gates A2 as well, so these tests cover a check the judge can fail after code
+// passed it, whichever checks production gates today.
+vi.mock("#/pipeline/checks/judge.ts", async (importOriginal) => {
+	const original =
+		await importOriginal<typeof import("#/pipeline/checks/judge.ts")>();
+	const JUDGE_GATED = { documents: ["A2", "A5"], transcript: [] } as const;
+	return {
+		...original,
+		JUDGE_GATED,
+		gatedFor: (input: Parameters<typeof original.gatedFor>[0]) =>
+			JUDGE_GATED[original.splitOf(input)],
+	};
+});
 
 const ZERO_SCORES = {
 	procedural_breakdown: { score: 0, evidenceQuotes: [] },

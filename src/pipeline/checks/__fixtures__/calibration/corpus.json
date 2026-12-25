@@ -105,7 +105,7 @@
 		"check": "A2",
 		"pairId": "A2-03",
 		"labels": {
-			"A2": "pass",
+			"A2": "fail",
 			"A4": "pass",
 			"A5": "pass"
 		},
@@ -345,7 +345,7 @@
 		"check": "A2",
 		"pairId": "A2-09",
 		"labels": {
-			"A2": "pass",
+			"A2": "fail",
 			"A4": "pass",
 			"A5": "pass"
 		},
@@ -725,7 +725,7 @@
 		"check": "A4",
 		"pairId": "A4-04",
 		"labels": {
-			"A2": "pass",
+			"A2": "fail",
 			"A4": "fail",
 			"A5": "pass"
 		},
@@ -745,7 +745,7 @@
 		"check": "A4",
 		"pairId": "A4-04",
 		"labels": {
-			"A2": "pass",
+			"A2": "fail",
 			"A4": "pass",
 			"A5": "pass"
 		},
@@ -965,7 +965,7 @@
 		"check": "A4",
 		"pairId": "A4-10",
 		"labels": {
-			"A2": "pass",
+			"A2": "fail",
 			"A4": "fail",
 			"A5": "pass"
 		},
@@ -985,7 +985,7 @@
 		"check": "A4",
 		"pairId": "A4-10",
 		"labels": {
-			"A2": "pass",
+			"A2": "fail",
 			"A4": "pass",
 			"A5": "pass"
 		},

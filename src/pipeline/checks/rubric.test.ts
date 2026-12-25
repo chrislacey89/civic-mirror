@@ -34,4 +34,19 @@ describe("docs/writing-rubric.md", () => {
 			"";
 		expect(a5Rule).toContain(`Test: ${test}`);
 	});
+
+	it("gives the judge the rubric's own line between a fair inference and an A2 fail", () => {
+		const a2 = rubric.slice(
+			rubric.indexOf("- **A2."),
+			rubric.indexOf("- **A3."),
+		);
+		const line = a2
+			.match(/A plain inference .*?improve efficiency"\)\./s)?.[0]
+			.replace(/\s+/g, " ");
+		expect(line).toBeDefined();
+		const a2Rule =
+			JUDGE_INSTRUCTIONS.split("\n").find((each) => each.startsWith("A2.")) ??
+			"";
+		expect(a2Rule).toContain(line);
+	});
 });
