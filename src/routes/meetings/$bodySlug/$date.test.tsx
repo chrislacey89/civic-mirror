@@ -18,7 +18,6 @@ function makeMeeting(overrides: Partial<MeetingDetail> = {}): MeetingDetail {
 		documents: [
 			{
 				sourceUrl: "https://example.gov/minutes.pdf",
-				rawText: "Text content.",
 				documentType: "minutes",
 				extractionMethod: "text-layer",
 			},
@@ -250,7 +249,6 @@ describe("MeetingDetailView — ocr branch", () => {
 					documents: [
 						{
 							sourceUrl: "https://example.gov/minutes.pdf",
-							rawText: "OCR text.",
 							documentType: "minutes",
 							extractionMethod: "ocr",
 						},
@@ -276,7 +274,6 @@ describe("MeetingDetailView — ocr branch", () => {
 					documents: [
 						{
 							sourceUrl: "https://example.gov/minutes.pdf",
-							rawText: "OCR text.",
 							documentType: "minutes",
 							extractionMethod: "ocr",
 						},
@@ -334,7 +331,6 @@ describe("MeetingDetailView — unreadable branch", () => {
 					documents: [
 						{
 							sourceUrl: "https://example.gov/scan.pdf",
-							rawText: "",
 							documentType: "minutes",
 							extractionMethod: "unreadable",
 						},
@@ -475,7 +471,6 @@ describe("MeetingDetailView — summary sources", () => {
 					documents: [
 						{
 							sourceUrl: "https://example.gov/agenda.pdf",
-							rawText: "Agenda text.",
 							documentType: "agenda",
 							extractionMethod: "text-layer",
 						},
