@@ -1,4 +1,9 @@
-import { failOrPass, passagesOf, sentencesOf } from "./figures.ts";
+import {
+	AFTER_STREET_ABBREVIATION,
+	failOrPass,
+	passagesOf,
+	sentencesOf,
+} from "./figures.ts";
 import { extractNames, namedIn, onOfficialsList, TITLES } from "./names.ts";
 import type { CheckContext, CodeCheck, WriteUp } from "./types.ts";
 
@@ -92,6 +97,14 @@ const ROLE_WORDS: ReadonlySet<string> = new Set(
 );
 
 /**
+ * The role words that may clear a name inside the public-comment section. A
+ * teacher or an assistant speaking there is a resident, whoever employs them.
+ */
+const SECTION_ROLE_WORDS: ReadonlySet<string> = new Set(
+	[...ROLE_WORDS].filter((word) => !["teacher", "assistant"].includes(word)),
+);
+
+/**
  * Offices that name a government body on their own. Inside the public-comment
  * section one of these beside a name reads as an official of another body
  * speaking. Any other title (manager, chief, director, chair, member) is
@@ -111,8 +124,9 @@ const GOVERNMENT_WORDS: ReadonlySet<string> = new Set(
 );
 
 /**
- * Words that name a government body only beside a qualifier or a title: a
- * private group has a board, a fire auxiliary or a library club too.
+ * Words that name a government body only beside a qualifier: a private group
+ * has a board, a fire auxiliary or a library club too, and a resident may be
+ * a school teacher.
  */
 const SHARED_BODY_WORDS: ReadonlySet<string> = new Set(
 	"fire school schools board parks library".split(" "),
@@ -123,23 +137,44 @@ const BODY_QUALIFIERS: ReadonlySet<string> = new Set(
 	"department county town township city district corporation".split(" "),
 );
 
-/** Whether `text` names a government body. */
-function hasGovernmentBody(text: string): boolean {
-	const words = wordsOf(text);
-	if (words.some((word) => GOVERNMENT_WORDS.has(word))) return true;
-	const shared = words.flatMap((word, index) =>
-		SHARED_BODY_WORDS.has(word) ? [index] : [],
-	);
-	if (shared.length === 0) return false;
-	// A title right after the body word ("fire chief", "school superintendent")
-	// names that body's officer; "board" is left out, since "board member"
-	// is as common in a private group.
-	return (
-		words.some((word) => BODY_QUALIFIERS.has(word)) ||
-		shared.some(
-			(index) =>
-				words[index] !== "board" && ROLE_WORDS.has(words[index + 1] ?? ""),
+/**
+ * `text` without roads' names: a street word with the capitalised words and
+ * the one word written before it ("County Line Road", "State Street"), and a
+ * numbered highway with its "State" or "County" ("State Highway 46"). A street
+ * word before another ends no road: "Court" is the name in "Court Street". "Court"
+ * and "Highway" also name bodies, so they end a road only after a capitalised
+ * name ("Maple Court"), not after a government or role word ("County Court",
+ * "Assistant Highway Director").
+ */
+function withoutRoadNames(text: string): string {
+	const streetWords = [...STREET_WORDS]
+		.map((word) =>
+			[...word].map((letter) => `[${letter}${letter.toUpperCase()}]`).join(""),
 		)
+		.join("|");
+	const roadName = new RegExp(
+		String.raw`(?<![\p{L}'’-])(?:\p{Lu}[\p{L}'’-]* )*([\p{L}'’-]+) (${streetWords})(?![\p{L}])(?! (?:${streetWords})(?![\p{L}]))`,
+		"gu",
+	);
+	return text
+		.replace(roadName, (road, name: string, street: string) => {
+			const namesBody =
+				GOVERNMENT_WORDS.has(street.toLowerCase()) &&
+				(!/^\p{Lu}/u.test(name) ||
+					name === "The" ||
+					hasAny(name, ROLE_WORDS) ||
+					hasAny(name, GOVERNMENT_WORDS));
+			return namesBody ? road : "";
+		})
+		.replace(/(?:\b(?:state|county)\s+)?\bhighway\s+\d+/giu, "");
+}
+
+/** Whether `text` names a government body, outside any road's name. */
+function hasGovernmentBody(text: string): boolean {
+	const body = withoutRoadNames(text);
+	return (
+		hasAny(body, GOVERNMENT_WORDS) ||
+		(hasAny(body, SHARED_BODY_WORDS) && hasAny(body, BODY_QUALIFIERS))
 	);
 }
 
@@ -151,8 +186,26 @@ function hasGovernmentBody(text: string): boolean {
 function hasOffice(text: string): boolean {
 	return (
 		hasAny(text, OFFICE_WORDS) ||
-		(hasAny(text, ROLE_WORDS) && hasGovernmentBody(text))
+		(hasAny(text, SECTION_ROLE_WORDS) && hasGovernmentBody(text))
 	);
+}
+
+/**
+ * Whether the name between `before` and `after` belongs to an officer of the
+ * body written after it: "Fire Chief Ada Lovelace of Richland Township". The
+ * title must follow a shared body word, because a resident is "of Richland
+ * Township" too ("Engineer Ada Lovelace of Richland Township"). "Board" is
+ * left out, since "board member" is as common in a private group.
+ */
+function isOfficerOfBodyAfter(before: string, after: string): boolean {
+	const words = wordsOf(before);
+	const hasBodyTitle = words.some(
+		(word, index) =>
+			word !== "board" &&
+			SHARED_BODY_WORDS.has(word) &&
+			SECTION_ROLE_WORDS.has(words[index + 1] ?? ""),
+	);
+	return hasBodyTitle && hasAny(bodyAfter(after), BODY_QUALIFIERS);
 }
 
 /** Words an organisation's name ends with or contains, never a street's. */
@@ -179,6 +232,30 @@ const ORG_AFTER =
 	/^,?\s*(?:of|with|from|for|representing|on behalf of)\s+((?:the\s+)?(?:\p{Lu}[\p{L}&.'’-]*\s*){1,6})/u;
 
 /**
+ * The body or organisation written after a name, or nothing. It ends with its
+ * sentence, with "St." or "Dr." closing a street's name, or with a line that
+ * ends on a street word, which may have no period. Any other line break is a
+ * wrapped line. One that ends in a
+ * street word is a road ("of County Road 12"), and a road's name inside it is
+ * left out ("of County Road South").
+ */
+function bodyAfter(after: string): string {
+	const lines = after.split("\n");
+	const road = lines.findIndex((line) =>
+		STREET_WORDS.has(wordsOf(line).at(-1) ?? ""),
+	);
+	const written = lines
+		.slice(0, road === -1 ? undefined : road + 1)
+		.join(" ")
+		.replace(/\s+/g, " ");
+	const sentence = sentencesOf(written.match(ORG_AFTER)?.[1] ?? "")[0] ?? "";
+	const body = sentence.split(AFTER_STREET_ABBREVIATION)[0] ?? "";
+	return STREET_WORDS.has(wordsOf(body).at(-1) ?? "")
+		? ""
+		: withoutRoadNames(body);
+}
+
+/**
  * The capitalised words written directly before a name, with nothing else
  * between: "County Commissioner " in "met County Commissioner Ada Lovelace".
  * A lowercase "of" or "for" (with an optional "the") between two capitalised
@@ -193,6 +270,108 @@ function capitalisedRunBefore(before: string): string {
 	);
 }
 
+/** Whether `word` is a role, body, qualifier or street word ("county road"). */
+function isTitleVocabulary(word: string): boolean {
+	const lower = word.toLowerCase();
+	return (
+		ROLE_WORDS.has(lower) ||
+		GOVERNMENT_WORDS.has(lower) ||
+		SHARED_BODY_WORDS.has(lower) ||
+		BODY_QUALIFIERS.has(lower) ||
+		STREET_WORDS.has(lower)
+	);
+}
+
+/** Whether `word` may stand in a title: a capitalised word ("Monroe") too. */
+function isTitleWord(word: string): boolean {
+	return /^\p{Lu}/u.test(word) || isTitleVocabulary(word);
+}
+
+/** "Mayor's", or the plural "commissioners'". */
+const POSSESSIVE = /(?:['’]s|s['’])$/u;
+
+/**
+ * `run` without any person's possessive and what stands before it: in
+ * "Mayor's Neighbor " the office is the mayor's. A possessive is a person's
+ * when it is a role word or no title vocabulary ("Reed's"); a body's
+ * ("Town's Manager ") stays.
+ */
+function withoutAnothersTitle(run: string): string {
+	const words = run.split(" ");
+	const last = words
+		.map((word) => {
+			const owner = word.replace(/['’]s?$/u, "");
+			return (
+				POSSESSIVE.test(word) &&
+				(ROLE_WORDS.has(owner.toLowerCase()) || !isTitleVocabulary(owner))
+			);
+		})
+		.lastIndexOf(true);
+	return words.slice(last + 1).join(" ");
+}
+
+/** A capitalised word after a role word is a person's name: "Mayor Reed". */
+function isNameAfterRole(word: string, previous: string): boolean {
+	return (
+		ROLE_WORDS.has(previous.toLowerCase()) &&
+		/^\p{Lu}/u.test(word) &&
+		!isTitleVocabulary(word)
+	);
+}
+
+/** "of" or "for" inside a title, and the "the" after one. */
+function isBridge(word: string, previous: string): boolean {
+	const bridge = /^(?:of|for)$/;
+	return bridge.test(word) || (word === "the" && bridge.test(previous));
+}
+
+/**
+ * The part of the clause after a name that can clear it: the title it opens
+ * with, after an optional article ("the county highway
+ * director"), bridging "of" and "for" ("Fire Chief of Richland Township").
+ * Any other word ends the title. Nothing when that word is not "who", since
+ * the clause may then be about the title's holder ("the mayor asked her to
+ * wait"), when the title has no `clearing` word ("wife of the mayor"), or
+ * when it names a person ("Mayor Reed").
+ */
+function ownTitle(clause: string, clearing: ReadonlySet<string>): string {
+	const words = clause
+		.replace(/^\s*(?:an?|the)\s+/i, "")
+		.split(/[^\p{L}'’]+/u)
+		.filter((word) => word !== "");
+	const end = words.findIndex(
+		(word, index) =>
+			POSSESSIVE.test(word) ||
+			!(isTitleWord(word) || isBridge(word, words[index - 1] ?? "")),
+	);
+	const run = words.slice(0, end === -1 ? undefined : end);
+	const goesOn = (words[end] ?? "who") !== "who";
+	const namesAnother = run.some((word, index) =>
+		isNameAfterRole(word, run[index - 1] ?? ""),
+	);
+	const title = run
+		.filter((word, index) => !isBridge(word, run[index - 1] ?? ""))
+		.join(" ");
+	return !goesOn && !namesAnother && hasAny(title, clearing) ? title : "";
+}
+
+/**
+ * Whether the whole clause is one word and a plural organisation word, a group
+ * written in lowercase: "financial consultants". A government body is no such
+ * group ("thanked police").
+ */
+function isGroupName(clause: string): boolean {
+	const words = clause.trim().split(/\s+/);
+	const group = words[1]?.toLowerCase() ?? "";
+	return (
+		words.length === 2 &&
+		ORG_WORDS.has(group) &&
+		group.endsWith("s") &&
+		!GOVERNMENT_WORDS.has(group) &&
+		!SHARED_BODY_WORDS.has(group)
+	);
+}
+
 /**
  * Whether `text` writes a role or office beside `name`: a title in the
  * capitalised run of up to three words right before it ("County
@@ -200,7 +379,10 @@ function capitalisedRunBefore(before: string): string {
  * with a title in it ("Ada Lovelace, Highway Director,"), or "representing".
  * Without `organisations` (inside a marked section) a title clears a name
  * only as an office or beside a government word, so "president" or "member"
- * alone does not.
+ * alone does not. The clause after the name counts only when `ownTitle` reads
+ * a title in it, or with `organisations` as a whole when `isGroupName`. No
+ * title is read from a clause longer than 80 characters. The one title that
+ * reads its body from after the name is `isOfficerOfBodyAfter`'s.
  * With `organisations`, an organisation counts too, before or after
  * ("Ada Lovelace of Elm Engineering", "Ada Lovelace, financial consultants").
  * An address is neither.
@@ -210,22 +392,34 @@ function hasRoleBeside(
 	text: string,
 	organisations: boolean,
 ): boolean {
-	const flat = text.replace(/\s+/g, " ");
 	const occurrence = new RegExp(
-		String.raw`((?:[^\s.;:!?]+ ){0,3})${escaped(name)}(?![\p{L}])`,
+		String.raw`((?:[^\s.;:!?]+\s+){0,3})${escaped(name).replaceAll(" ", "\\s+")}(?![\p{L}])`,
 		"gu",
 	);
 	const words = new Set([...ROLE_WORDS, ...ORG_WORDS]);
 	const clears = (run: string) =>
 		organisations ? hasAny(run, words) : hasOffice(run);
-	return [...flat.matchAll(occurrence)].some((match) => {
-		const after = flat.slice(match.index + match[0].length);
-		const clause = after.match(/^,\s*([^,.;]{1,80})/);
+	return [...text.matchAll(occurrence)].some((match) => {
+		const rest = text.slice(match.index + match[0].length);
+		const after = rest.replace(/\s+/g, " ");
+		const written = (match[1] ?? "").replace(/\s+/g, " ");
+		const before = withoutAnothersTitle(capitalisedRunBefore(written));
+		// A clause that opens with a house number is an address, not a title.
+		const clause = after.match(/^,(?!\s*\d+\p{L}?\s)\s*([^,.;]+)/u)?.[1] ?? "";
+		// The title must clear as written, where a road's words still end it, and
+		// without roads' names, so that none of them counts as a body.
+		const opensWithTitle =
+			clause.length <= 80 &&
+			[clause, withoutRoadNames(clause)].every((reading) =>
+				clears(ownTitle(reading, organisations ? words : SECTION_ROLE_WORDS)),
+			);
 		return (
-			clears(capitalisedRunBefore(match[1] ?? "")) ||
+			clears(withoutRoadNames(before)) ||
+			isOfficerOfBodyAfter(before, rest) ||
 			/^,\s*(?:representing|on behalf of)\b/i.test(after) ||
-			(clause !== null && clears(clause[1] ?? "")) ||
-			(organisations && hasAny(after.match(ORG_AFTER)?.[1] ?? "", ORG_WORDS))
+			opensWithTitle ||
+			(organisations && isGroupName(clause)) ||
+			(organisations && hasAny(bodyAfter(rest), ORG_WORDS))
 		);
 	});
 }

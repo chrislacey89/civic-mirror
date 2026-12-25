@@ -189,7 +189,72 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Chief Ada Lovelace spoke about the bar.",
 		"Ada Lovelace, a member of the fire auxiliary, spoke about the bar.",
 		"Ada Lovelace, chair of the Elm neighbors, spoke about the bar.",
+		"Ada Lovelace, a school teacher, spoke about the bar.",
+		"Ada Lovelace, library assistant, spoke about the bar.",
+		"Ada Lovelace, a Richland Township school teacher, spoke about the bar.",
+		"Ada Lovelace, an assistant at the county library, spoke about the bar.",
+		"School Teacher Ada Lovelace of Richland Township spoke about the bar.",
+		"Engineer Ada Lovelace of Richland Township spoke about the bar.",
+		"Board Member Ada Lovelace of Richland Township spoke about the bar.",
+		"Fire Chief Ada Lovelace spoke about the bar.",
+		"School Coach Ada Lovelace of Elm Street. Town Manager Bo Reed replied.",
+		"School Principal Ada Lovelace of Elm Street.\nCounty Commissioner Bo Reed replied.",
+		"School Coach Ada Lovelace of Main St. Town Manager Bo Reed replied.",
+		"School Coach Ada Lovelace of Elm Dr. County Commissioner Bo Reed replied.",
+		"School Coach Ada Lovelace of Elm Street\nTown Manager Bo Reed replied.",
+		"School Coach Ada Lovelace of Main St\nTown Manager Bo Reed replied.",
+		"School Coach Ada Lovelace of County Road 12 spoke.",
+		"State Street Manager Ada Lovelace spoke about the bar.",
+		"Court Street President Ada Lovelace spoke about the bar.",
+		"Ada Lovelace, president of the Maple Court HOA, spoke.",
+		"Ada Lovelace, president of the Library Court HOA, spoke.",
+		"Ada Lovelace, president of the Circle Court HOA, spoke.",
+		"Ada Lovelace, president of the Lane Court HOA, spoke.",
+		"Ada Lovelace, manager of the Elm Court apartments, spoke.",
+		"Elm Court President Ada Lovelace spoke.",
+		"Ada Lovelace, president of the Court Street association, spoke.",
+		"Ada Lovelace, manager of the Court Place apartments, spoke.",
+		"Ada Lovelace, director of the Highway Street clinic, spoke.",
+		"Ada Lovelace, president of the State Highway 46 neighbors, spoke.",
+		"Ada Lovelace, manager of the Highway 46 bar, spoke.",
+		"Elm Highway President Ada Lovelace spoke.",
+		"Ada Lovelace, president of the County Line Road association, spoke.",
+		"School Coach Ada Lovelace of County Road South spoke.",
+		"School Coach Ada Lovelace of Town Hill Road East spoke.",
+		"Ada Lovelace, whose street the mayor visited, asked about paving.",
+		"Ada Lovelace, in place of the mayor, spoke.",
+		"Ada Lovelace, her street a town council member visited, spoke.",
+		"Ada Lovelace, who asked the mayor about the bar, spoke.",
+		"Ada Lovelace, who asked the town manager about the bar, spoke.",
+		"Ada Lovelace, a teacher who thanked the mayor, spoke.",
+		"Ada Lovelace, whose neighbor is a county commissioner, spoke.",
+		"Ada Lovelace, asked the mayor about the bar.",
+		"Ada Lovelace, asking the mayor about the bar, spoke.",
+		"Ada Lovelace, and she asked the town manager about the bar.",
+		"Ada Lovelace, a resident that asked the mayor about the bar, spoke.",
+		"Ada Lovelace, a member asking the mayor about the bar, spoke.",
+		"Ada Lovelace, a director of the county road association, spoke.",
+		"Ada Lovelace, wife of the mayor, spoke.",
+		"Ada Lovelace, a neighbor of the county commissioner, spoke.",
+		"Ada Lovelace, a teacher thanking the mayor, spoke.",
+		"Ada Lovelace, the mayor's wife, spoke.",
+		"Ada Lovelace, the mayor’s wife, spoke.",
+		"Ada Lovelace, a county commissioner's daughter, spoke.",
+		"Ada Lovelace, the town manager's sister, spoke.",
+		"Ada Lovelace, Mayor Reed's neighbor, spoke.",
+		"Ada Lovelace, the county commissioners' clerk's son, spoke.",
+		"Ada Lovelace, a member of the mayor's fan club, spoke.",
+		"Ada Lovelace, a member Mayor Reed thanked, spoke.",
+		"Ada Lovelace, Mayor Reed asked her to wait, spoke.",
+		"Ada Lovelace, the mayor asked her to wait, spoke.",
+		"Ada Lovelace, a county commissioner told her to call.",
+		"Ada Lovelace, member of the Board of Directors of the Elm Valley Community Foundation of Greater Monroe County, spoke.",
+		"Ada Lovelace, a member Bo Reed of the county council thanked, spoke.",
 		"Friend of Ada Lovelace spoke about the bar.",
+		"Mayor's Neighbor Ada Lovelace spoke.",
+		"Mayor’s Neighbor Ada Lovelace spoke.",
+		"Mayor Reed's Neighbor Ada Lovelace spoke.",
+		"County Commissioners' Neighbor Ada Lovelace spoke.",
 		"The council thanked everyone. Ada Lovelace, 12 Elm Street, spoke about the bar.",
 	])("fails A5 when a role with no office or government body clears %j", (line) => {
 		expect(a5(line)).toBe("fail");
@@ -203,11 +268,121 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Ada Lovelace, representing Elm Paving, spoke about the bridge.",
 		"Mayor Ada Lovelace of Stinesville spoke.",
 		"Fire Chief Ada Lovelace of Richland Township spoke.",
+		"Ada Lovelace, Fire Chief of Richland Township, spoke about the bar.",
+		"Ada Lovelace, director of the school corporation, spoke about the bar.",
+		"Assistant Town Manager Ada Lovelace spoke about the bar.",
+		"Ada Lovelace, the county highway director who oversees the bridge, spoke.",
 		"Chief of Police Ada Lovelace spoke about the bar.",
 		"Superintendent of Schools Ada Lovelace spoke about the bar.",
+		"County Court Administrator Ada Lovelace spoke about the bar.",
 		"Thanks for coming. County Commissioner Ada Lovelace spoke about the bridge.",
+		"Town's Manager Ada Lovelace spoke about the bridge.",
 	])("passes A5 when an office or government body is beside %j", (line) => {
 		expect(a5(line)).toBe("pass");
+	});
+});
+
+/**
+ * Titles that never clear a name inside the section, even beside a
+ * government body: an honorific or "resident" is no role, and an owner, a
+ * teacher or an assistant there is a resident.
+ */
+const TITLES_THAT_NEVER_CLEAR = new Set(
+	"assistant dr mr mrs ms owner resident teacher".split(" "),
+);
+
+describe("every title the extractor knows, beside a government body in the section", () => {
+	it.each([...TITLES].sort())("decides %j on purpose", (word) => {
+		const minutes = `Privilege of the Floor\nAda Lovelace, ${word} of Richland Township, spoke about the bar.\nSupervisor Comments`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke about the bar."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe(TITLES_THAT_NEVER_CLEAR.has(word) ? "fail" : "pass");
+	});
+});
+
+describe("every government word, beside a role title in the section", () => {
+	// "commissioners" is an office word too, so its row passes without the
+	// government list.
+	const words =
+		"city commission commissioners council county court department district federal highway police state town township utilities utility".split(
+			" ",
+		);
+
+	it.each(words)("passes A5 for %j alone", (word) => {
+		const minutes = `Privilege of the Floor\nAda Lovelace, director of the ${word}, spoke about the bar.\nSupervisor Comments`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke about the bar."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("pass");
+	});
+});
+
+describe("every shared body word, beside a role title in the section", () => {
+	const words = "board fire library parks school schools".split(" ");
+
+	const a5 = (body: string) => {
+		const minutes = `Privilege of the Floor\nAda Lovelace, director of the ${body}, spoke about the bar.\nSupervisor Comments`;
+		return publicCommentCheck.run(
+			draftOf("Ada Lovelace spoke about the bar."),
+			contextOf(minutes),
+		).A5?.outcome;
+	};
+
+	it.each(words)("fails A5 for %j with no qualifier", (word) => {
+		expect(a5(word)).toBe("fail");
+	});
+
+	// "corporation" names no government on its own, so the shared word has to
+	// count for the pair to clear.
+	it.each(words)("passes A5 for %j beside a qualifier", (word) => {
+		expect(a5(`${word} corporation`)).toBe("pass");
+	});
+});
+
+describe("every body qualifier, after the name of a shared body's officer", () => {
+	// The body word before the title differs from row to row. "board" is left
+	// out, since a title after it names no officer.
+	const rows = [
+		["City", "Fire"],
+		["Corporation", "Library"],
+		["County", "Parks"],
+		["Department", "School"],
+		["District", "Schools"],
+		["Town", "Fire"],
+		["Township", "Library"],
+	];
+
+	it.each(rows)("passes A5 for %j after a %j chief", (qualifier, body) => {
+		const minutes = `Privilege of the Floor\n${body} Chief Ada Lovelace of Richland ${qualifier} spoke about the bar.\nSupervisor Comments`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke about the bar."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("pass");
+	});
+});
+
+describe("every street word, ending a road written after a shared body's officer", () => {
+	const words =
+		"avenue ave boulevard blvd circle court ct drive dr highway lane ln parkway pike place pl road rd street st trail way".split(
+			" ",
+		);
+
+	it.each(words)("fails A5 for %j", (word) => {
+		const road = `County ${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+		const minutes = `Privilege of the Floor\nFire Chief Ada Lovelace of ${road} spoke about the bar.\nSupervisor Comments`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke about the bar."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("fail");
 	});
 });
 
@@ -361,6 +536,69 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 		).toEqual({ outcome: "pass" });
 	});
 
+	it("ends an organisation at a line that ends on a street word", () => {
+		const minutes =
+			"Old Business\nAda Lovelace of Elm Street\nTown Council adjourned.\nAdjournment";
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke on flooding."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("unchecked");
+	});
+
+	it("reads a name, title and body wrapped across lines as one", () => {
+		const minutes =
+			"Privilege of the Floor\nFire\nChief Ada\nLovelace of Richland\nTownship spoke.\nSupervisor Comments";
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke about the bar."),
+				contextOf(minutes),
+			).A5,
+		).toEqual({ outcome: "pass" });
+	});
+
+	it.each([
+		"Ada Lovelace, the mayor's wife, spoke.",
+		"Ada Lovelace, who asked the town council about flooding, spoke.",
+	])("does not read a title about someone else as theirs in %j", (line) => {
+		const minutes = `Old Business\n${line}\nAdjournment`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke on flooding."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("unchecked");
+	});
+
+	it.each([
+		"Ada Lovelace, thanked council, and left.",
+		"Ada Lovelace, thanking police, spoke.",
+		"Ada Lovelace, praised schools, spoke.",
+		"Ada Lovelace, called office, spoke.",
+	])("does not read a group's name in %j", (line) => {
+		const minutes = `Old Business\n${line}\nAdjournment`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke on flooding."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("unchecked");
+	});
+
+	it.each([
+		"Ada Lovelace, Elm Engineering, presented the plans.",
+		"Ada Lovelace, Town Engineer, presented the plans.",
+	])("resolves a person the documents write as %j", (line) => {
+		const minutes = `Old Business\n${line}\nAdjournment`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace presented to the council."),
+				contextOf(minutes),
+			).A5,
+		).toEqual({ outcome: "pass" });
+	});
+
 	it("does not resolve a person by an organisation word that is not beside the name", () => {
 		const minutes =
 			"Old Business\nCouncil heard Ada Lovelace on flooding.\nAdjournment";
@@ -370,6 +608,49 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 				contextOf(minutes),
 			).A5?.outcome,
 		).toBe("unchecked");
+	});
+
+	it.each([
+		"Ada Lovelace of Richland. Council members asked about flooding.",
+		"Ada Lovelace of Main St. Council members asked about flooding.",
+		"Ada Lovelace of County Road 12 asked about flooding.",
+		"Ada Lovelace of County Road South spoke.",
+		"Ada Lovelace of Town Hill Road East spoke.",
+		"Ada Lovelace, 4510 County Road 12, asked about flooding.",
+		"Ada Lovelace, 4510 West State Road 46, asked about flooding.",
+		"Ada Lovelace, County Road 12, asked about flooding.",
+		"Ada Lovelace, 12 State Route 46, asked about flooding.",
+		"Ada Lovelace, 12B Church Hill, asked about flooding.",
+	])("does not read an organisation after the name in %j", (line) => {
+		const minutes = `Old Business\n${line}\nAdjournment`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke on flooding."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("unchecked");
+	});
+
+	it("does not read an organisation from a road's name before the name", () => {
+		const minutes =
+			"Old Business\nCounty Road South Ada Lovelace spoke.\nAdjournment";
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke on flooding."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("unchecked");
+	});
+
+	it("reads an organisation whose name opens with St. after the name", () => {
+		const minutes =
+			"Old Business\nAda Lovelace with St. Elm Bank asked about flooding.\nAdjournment";
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace spoke on flooding."),
+				contextOf(minutes),
+			).A5,
+		).toEqual({ outcome: "pass" });
 	});
 
 	it("is unchecked on a transcript-only meeting for anyone not on the list", () => {
@@ -395,6 +676,24 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 				contextOf(UNMARKED_MINUTES),
 			).A5,
 		).toEqual({ outcome: "pass" });
+	});
+});
+
+describe("every organisation word, after a name on a meeting with no marked public comment", () => {
+	const words =
+		"advisors agency architects associates association authority bank board builders bureau chamber church city co college commission committee company concrete construction consultants consulting contracting contractors corp corporation council county department designers development district electric engineering engineers excavating fire foundation group hospital inc institute legion library llc llp ltd lumber office partners paving plumbing police realty school schools services state supply town township university utilities utility".split(
+			" ",
+		);
+
+	it.each(words)("passes A5 for %j", (word) => {
+		const organisation = `Elm ${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+		const minutes = `Old Business\nAda Lovelace of ${organisation} presented the bridge plans.\nAdjournment`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace presented to the council."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("pass");
 	});
 });
 

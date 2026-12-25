@@ -550,6 +550,29 @@ describe("figuresCheck", () => {
 			expect(verdicts.G4).toEqual({ outcome: "pass" });
 		});
 
+		it.each([
+			"St.",
+			"Dr.",
+		])("does not read 'not stated' from the sentence after a street ending %s", (street) => {
+			const verdicts = figuresCheck.run(
+				draftOf(
+					`The council paid $412,880 in payroll and vouchers on Main ${street} The date was not stated.`,
+				),
+				contextOf([minutes], [claims("not stated")]),
+			);
+			expect(verdicts.G4?.outcome).toBe("fail");
+		});
+
+		it("passes G4 when 'Dr.' before a name ends no sentence", () => {
+			const verdicts = figuresCheck.run(
+				draftOf(
+					"The council paid $412,880 in payroll and vouchers, a sum not announced by Dr. Reed.",
+				),
+				contextOf([minutes], [claims("not stated")]),
+			);
+			expect(verdicts.G4).toEqual({ outcome: "pass" });
+		});
+
 		it("passes G4 when the record states the figure", () => {
 			const verdicts = figuresCheck.run(
 				draftOf("The council paid $412,880 in payroll and vouchers."),
