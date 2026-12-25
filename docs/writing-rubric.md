@@ -376,7 +376,7 @@ Paragraphs: ____    Most sentences in one: ____
    and the looser one (round to the dollar in prose) are both defensible; this
    is the middle.
 3. **Where the rubric is enforced.** `WRITING_INSTRUCTIONS` in
-   `src/pipeline/services/GeminiSummarizer.ts` carries sections B–G, in a
+   `src/pipeline/services/LlmSummarizer.ts` carries sections B–G, in a
    second model call that receives the ledger the first call extracted; the
    meeting page splits `prose` on blank lines; `summarize-repeat.ts --json` exports
    each run's text for scoring. What the repeat runs taught about writing

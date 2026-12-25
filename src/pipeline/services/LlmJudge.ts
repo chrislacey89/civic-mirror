@@ -8,7 +8,7 @@ import {
 	judgeFingerprint,
 } from "#/pipeline/checks/judge.ts";
 import type { CheckReport } from "#/pipeline/checks/types.ts";
-import { buildWritingPrompt } from "./GeminiSummarizer.ts";
+import { buildWritingPrompt } from "./LlmSummarizer.ts";
 
 /**
  * The judge's system prompt, as #195 calibrated it. Changing a word of it
@@ -205,8 +205,8 @@ const FINGERPRINT_PROBES: readonly JudgeInput[] = [
 	},
 ];
 
-/** The fingerprint of the judge `createGeminiJudge` builds for `modelId`. */
-export function geminiJudgeFingerprint(modelId: string): string {
+/** The fingerprint of the judge `createLlmJudge` builds for `modelId`. */
+export function llmJudgeFingerprint(modelId: string): string {
 	return judgeFingerprint({ model: modelId, ...judgeFingerprintMaterial() });
 }
 
@@ -236,9 +236,9 @@ export function judgeFingerprintMaterial(): {
  * A Judge backed by Gemini. A call that throws rejects, so the caller can
  * retry it; output that does not parse resolves to "unavailable".
  */
-export function createGeminiJudge(config: { modelId: string }): Judge {
+export function createLlmJudge(config: { modelId: string }): Judge {
 	return {
-		fingerprint: geminiJudgeFingerprint(config.modelId),
+		fingerprint: llmJudgeFingerprint(config.modelId),
 		run: async (input) => {
 			const call = await generateText({
 				model: google(config.modelId),

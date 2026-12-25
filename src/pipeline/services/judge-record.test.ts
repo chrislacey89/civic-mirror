@@ -6,20 +6,19 @@ import {
 } from "#/pipeline/checks/calibration.ts";
 import { JUDGE_GATED, judgeFingerprint } from "#/pipeline/checks/judge.ts";
 import {
-	geminiJudgeFingerprint,
 	JUDGE_CLOSING,
 	JUDGE_INSTRUCTIONS,
 	JUDGE_MODEL_ID,
 	judgeFingerprintMaterial,
-} from "./GeminiJudge.ts";
+	llmJudgeFingerprint,
+} from "./LlmJudge.ts";
 
 // Lets a test change what the writer prompt returns, without a parameter the
 // product code lacks.
 const writer = vi.hoisted(() => ({ suffix: "" }));
 
-vi.mock("./GeminiSummarizer.ts", async (importOriginal) => {
-	const original =
-		await importOriginal<typeof import("./GeminiSummarizer.ts")>();
+vi.mock("./LlmSummarizer.ts", async (importOriginal) => {
+	const original = await importOriginal<typeof import("./LlmSummarizer.ts")>();
 	return {
 		...original,
 		buildWritingPrompt: (
@@ -47,7 +46,7 @@ describe("the production judge's calibration record", () => {
 		expect(
 			record().fingerprint,
 			`the judge changed since it was calibrated: ${RERUN}`,
-		).toBe(geminiJudgeFingerprint(JUDGE_MODEL_ID));
+		).toBe(llmJudgeFingerprint(JUDGE_MODEL_ID));
 	});
 
 	it("hashes the whole judge prompt as built, not only its fixed text", () => {
@@ -88,22 +87,22 @@ describe("the production judge's calibration record", () => {
 	});
 
 	it("hashes exactly the material it exposes, and the model id", () => {
-		expect(geminiJudgeFingerprint(JUDGE_MODEL_ID)).toBe(
+		expect(llmJudgeFingerprint(JUDGE_MODEL_ID)).toBe(
 			judgeFingerprint({
 				model: JUDGE_MODEL_ID,
 				...judgeFingerprintMaterial(),
 			}),
 		);
-		expect(geminiJudgeFingerprint("another-model")).not.toBe(
-			geminiJudgeFingerprint(JUDGE_MODEL_ID),
+		expect(llmJudgeFingerprint("another-model")).not.toBe(
+			llmJudgeFingerprint(JUDGE_MODEL_ID),
 		);
 	});
 
 	it("changes when the writer's inputs are rendered differently", () => {
-		const before = geminiJudgeFingerprint(JUDGE_MODEL_ID);
+		const before = llmJudgeFingerprint(JUDGE_MODEL_ID);
 		writer.suffix = "NEW WRITER INPUT\n\n";
 		try {
-			expect(geminiJudgeFingerprint(JUDGE_MODEL_ID)).not.toBe(before);
+			expect(llmJudgeFingerprint(JUDGE_MODEL_ID)).not.toBe(before);
 		} finally {
 			writer.suffix = "";
 		}

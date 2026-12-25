@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CheckContext } from "#/pipeline/checks/types.ts";
-import {
-	buildJudgePrompt,
-	JUDGE_INSTRUCTIONS,
-	reportOf,
-} from "./GeminiJudge.ts";
-import { buildWritingPrompt } from "./GeminiSummarizer.ts";
+import { buildJudgePrompt, JUDGE_INSTRUCTIONS, reportOf } from "./LlmJudge.ts";
+import { buildWritingPrompt } from "./LlmSummarizer.ts";
 
 const context: CheckContext = {
 	input: {

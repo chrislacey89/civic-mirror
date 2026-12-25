@@ -7,7 +7,7 @@ import {
 	draftOfWritingCall,
 	LEDGER_INSTRUCTIONS,
 	WRITING_INSTRUCTIONS,
-} from "./GeminiSummarizer.ts";
+} from "./LlmSummarizer.ts";
 
 describe("buildSummarizationPrompt", () => {
 	it("presents a documents source and a transcript source each under its own label", () => {

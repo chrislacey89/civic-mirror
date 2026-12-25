@@ -30,9 +30,9 @@ import * as schema from "#/db/schema.ts";
 import { DEFAULT_BODIES } from "#/pipeline/composition.ts";
 import { officialsFor } from "#/pipeline/officials/index.ts";
 import {
-	createGeminiSummarizer,
-	createGeminiWriter,
-} from "#/pipeline/services/GeminiSummarizer.ts";
+	createLlmSummarizer,
+	createLlmWriter,
+} from "#/pipeline/services/LlmSummarizer.ts";
 import {
 	StorageService,
 	StorageServiceLive,
@@ -84,8 +84,8 @@ const layers = Layer.mergeAll(
 	StorageServiceLive(drizzle(client, { schema })),
 	SummarizationServiceLive({
 		model: modelId,
-		generateFn: createGeminiSummarizer({ modelId }),
-		writeFn: createGeminiWriter({ modelId }),
+		generateFn: createLlmSummarizer({ modelId }),
+		writeFn: createLlmWriter({ modelId }),
 	}),
 );
 

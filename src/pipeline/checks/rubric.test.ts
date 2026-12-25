@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { JUDGE_INSTRUCTIONS } from "#/pipeline/services/GeminiJudge.ts";
+import { JUDGE_INSTRUCTIONS } from "#/pipeline/services/LlmJudge.ts";
 import { RULES } from "./feedback.ts";
 import { CHECK_IDS } from "./types.ts";
 

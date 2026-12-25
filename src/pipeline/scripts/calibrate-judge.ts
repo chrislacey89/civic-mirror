@@ -67,9 +67,9 @@ import type {
 import { DEFAULT_BODIES } from "#/pipeline/composition.ts";
 import { officialsFor } from "#/pipeline/officials/index.ts";
 import {
-	createGeminiJudge,
+	createLlmJudge,
 	JUDGE_MODEL_ID,
-} from "#/pipeline/services/GeminiJudge.ts";
+} from "#/pipeline/services/LlmJudge.ts";
 import {
 	StorageService,
 	StorageServiceLive,
@@ -234,7 +234,7 @@ function injected(input: JudgeInput): JudgeInput {
 	};
 }
 
-const judge = createGeminiJudge({ modelId: JUDGE_MODEL_ID });
+const judge = createLlmJudge({ modelId: JUDGE_MODEL_ID });
 const cacheDir = join(".context", "calibration", judge.fingerprint);
 
 /**

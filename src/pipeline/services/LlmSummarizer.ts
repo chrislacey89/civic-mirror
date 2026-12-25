@@ -19,13 +19,13 @@ import { summarizationOutputSchema } from "./SummarizationService.ts";
  * at import time — tests can import SummarizationService without pulling in
  * the AI SDK and paying its module-load cost.
  *
- * `createGeminiSummarizer` and `createGeminiWriter` return plain async
+ * `createLlmSummarizer` and `createLlmWriter` return plain async
  * functions that match the `SummarizationGenerateFn` and
  * `SummarizationWriteFn` contracts. The orchestrator injects both into
  * `SummarizationServiceLive` in production; tests inject stubs instead.
  */
 
-type GeminiSummarizerConfig = {
+type LlmSummarizerConfig = {
 	/** Gemini model ID (e.g. "gemini-2.5-flash"). */
 	modelId: string;
 };
@@ -224,8 +224,8 @@ Revise this draft: keep what passed, and change only what the feedback names. Do
  * CLI entry point where env config is loaded via dotenv, and pass the result
  * into SummarizationServiceLive.
  */
-function createGeminiSummarizer(
-	config: GeminiSummarizerConfig,
+function createLlmSummarizer(
+	config: LlmSummarizerConfig,
 ): SummarizationGenerateFn {
 	return async (input: SummarizationInput): Promise<SummarizationOutput> => {
 		const ledgerCall = await generateText({
@@ -276,9 +276,7 @@ function draftOfWritingCall(call: WritingCallResult): WrittenDraft {
  * Builds a SummarizationWriteFn backed by Gemini: the writing call, given the
  * ledger the service settled. Configured and keyed like the ledger call.
  */
-function createGeminiWriter(
-	config: GeminiSummarizerConfig,
-): SummarizationWriteFn {
+function createLlmWriter(config: LlmSummarizerConfig): SummarizationWriteFn {
 	return async (input, ledger, revision) => {
 		const writingCall = await generateText({
 			model: google(config.modelId),
@@ -294,8 +292,8 @@ function createGeminiWriter(
 export {
 	buildSummarizationPrompt,
 	buildWritingPrompt,
-	createGeminiSummarizer,
-	createGeminiWriter,
+	createLlmSummarizer,
+	createLlmWriter,
 	draftOfWritingCall,
 };
-export type { GeminiSummarizerConfig };
+export type { LlmSummarizerConfig };

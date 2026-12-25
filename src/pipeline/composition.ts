@@ -13,15 +13,15 @@ import { AlertServiceLive } from "#/pipeline/services/AlertService.ts";
 import { DramaDetectionServiceLive } from "#/pipeline/services/DramaDetectionService.ts";
 import { FinalsiteScraperLive } from "#/pipeline/services/FinalsiteScraper.ts";
 import { createGeminiDramaDetector } from "#/pipeline/services/GeminiDramaDetector.ts";
-import {
-	createGeminiJudge,
-	JUDGE_MODEL_ID,
-} from "#/pipeline/services/GeminiJudge.ts";
 import { createGeminiMeetingMatcher } from "#/pipeline/services/GeminiMeetingMatcher.ts";
 import {
-	createGeminiSummarizer,
-	createGeminiWriter,
-} from "#/pipeline/services/GeminiSummarizer.ts";
+	createLlmJudge,
+	JUDGE_MODEL_ID,
+} from "#/pipeline/services/LlmJudge.ts";
+import {
+	createLlmSummarizer,
+	createLlmWriter,
+} from "#/pipeline/services/LlmSummarizer.ts";
 import { MeetingMatchServiceLive } from "#/pipeline/services/MeetingMatchService.ts";
 import { extractPdfText } from "#/pipeline/services/PdfExtractor.ts";
 import { EgovScraperLive } from "#/pipeline/services/ScraperService.ts";
@@ -190,7 +190,7 @@ function buildProductionLayers(input: BuildLayersInput) {
 	const db = drizzle(client, { schema });
 
 	const geminiModelId = readEnv("GEMINI_MODEL") ?? "gemini-2.5-flash";
-	const geminiGenerator = createGeminiSummarizer({ modelId: geminiModelId });
+	const geminiGenerator = createLlmSummarizer({ modelId: geminiModelId });
 
 	const resendApiKey = input.dryRun ? undefined : readEnv("RESEND_API_KEY");
 	const resendFrom =
@@ -222,10 +222,10 @@ function buildProductionLayers(input: BuildLayersInput) {
 	const summarization = SummarizationServiceLive({
 		model: geminiModelId,
 		generateFn: geminiGenerator,
-		writeFn: createGeminiWriter({ modelId: geminiModelId }),
+		writeFn: createLlmWriter({ modelId: geminiModelId }),
 		roundCap: DEFAULT_ROUND_CAP,
 		// The judge runs the model it was calibrated with, whatever the writer runs.
-		judge: createGeminiJudge({ modelId: JUDGE_MODEL_ID }),
+		judge: createLlmJudge({ modelId: JUDGE_MODEL_ID }),
 	});
 
 	const meetingMatch = MeetingMatchServiceLive({
