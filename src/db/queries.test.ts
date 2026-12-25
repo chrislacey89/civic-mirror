@@ -610,6 +610,40 @@ describe("getMeetingByBodyAndDateQuery — extractionMethod", () => {
 		expect(result?.extractionMethod).toBe("ocr");
 	});
 
+	it("leaves the documents' extracted text out of what the page receives", async () => {
+		const db = await createTestDb();
+		const body = await seedBody(db);
+		await seedMeetingWithDocs(
+			db,
+			body.id,
+			"2026-03-23",
+			[
+				{
+					sourceUrl: "https://example.gov/m.pdf",
+					rawText: "Ada Lovelace from the public spoke about the bar.",
+					documentType: "minutes",
+					extractionMethod: "ocr",
+				},
+			],
+			{ highlights: ["h1"], prose: "prose" },
+		);
+
+		const result = await getMeetingByBodyAndDateQuery(
+			db,
+			"ellettsville-town-council",
+			"2026-03-23",
+		);
+
+		expect(result?.documents).toEqual([
+			{
+				sourceUrl: "https://example.gov/m.pdf",
+				documentType: "minutes",
+				extractionMethod: "ocr",
+			},
+		]);
+		expect(JSON.stringify(result)).not.toContain("Ada Lovelace");
+	});
+
 	it("returns extractionMethod='unreadable' with no summary when all docs are unreadable", async () => {
 		const db = await createTestDb();
 		const body = await seedBody(db);

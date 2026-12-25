@@ -594,7 +594,6 @@ export type MeetingDetail = {
 	extractionMethod: ExtractionMethod;
 	documents: Array<{
 		sourceUrl: string;
-		rawText: string;
 		documentType: "agenda" | "minutes" | "ordinance";
 		extractionMethod: ExtractionMethod;
 	}>;
@@ -692,8 +691,14 @@ export async function getMeetingByBodyAndDateQuery(
 
 	if (!meeting) return null;
 
+	// Everything returned here is serialized into the page, so the extracted
+	// text stays out: minutes name the residents who spoke at public comment.
 	const docs = await db
-		.select()
+		.select({
+			sourceUrl: schema.documents.sourceUrl,
+			documentType: schema.documents.documentType,
+			extractionMethod: schema.documents.extractionMethod,
+		})
 		.from(schema.documents)
 		.where(eq(schema.documents.meetingId, meeting.id))
 		.all();
@@ -753,7 +758,6 @@ export async function getMeetingByBodyAndDateQuery(
 		extractionMethod,
 		documents: docs.map((d, i) => ({
 			sourceUrl: d.sourceUrl,
-			rawText: d.rawText,
 			documentType:
 				d.documentType as MeetingDetail["documents"][number]["documentType"],
 			extractionMethod: docMethods[i],
