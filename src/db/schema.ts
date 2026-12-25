@@ -175,7 +175,7 @@ export const summaries = sqliteTable(
 			.references(() => meetings.id),
 		highlights: text({ mode: "json" }).notNull(), // string[]
 		prose: text().notNull(),
-		model: text().notNull(), // e.g. "gemini-2.5-flash"
+		model: text().notNull(), // e.g. "claude-opus-5-6"
 		sourceKinds: text("source_kinds", { mode: "json" })
 			.notNull()
 			.default(sql`'[]'`)
@@ -318,7 +318,7 @@ export const dramaAssessments = sqliteTable(
 		level: text().notNull().$type<DramaLevel>(),
 		confidence: real().notNull(), // 0.0–1.0
 		promptVersion: text("prompt_version").notNull(), // e.g. "v1"
-		model: text().notNull(), // e.g. "gemini-2.5-flash"
+		model: text().notNull(), // e.g. "gemini-3.5-flash-lite"
 		headline: text().notNull(),
 		narrative: text().notNull(),
 		publishedAt: integer("published_at", { mode: "timestamp" }), // nullable

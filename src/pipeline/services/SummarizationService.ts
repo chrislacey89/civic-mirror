@@ -416,7 +416,7 @@ type SummarizationWriteFn = (
 ) => Promise<WrittenDraft>;
 
 type SummarizationServiceConfig = {
-	/** Model identifier recorded alongside each summary (e.g. "gemini-2.5-flash"). */
+	/** Model identifier recorded alongside each summary (e.g. "claude-opus-5-6"). */
 	model: string;
 	/** Async generator that extracts the ledger from source text. */
 	generateFn: SummarizationGenerateFn;

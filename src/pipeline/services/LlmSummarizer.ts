@@ -1,4 +1,3 @@
-import { google } from "@ai-sdk/google";
 import { generateText, type LanguageModelUsage, Output } from "ai";
 import { z } from "zod";
 import { LEDGER_FIGURE_RULE } from "#/pipeline/checks/figures.ts";
@@ -11,11 +10,12 @@ import type {
 	SummarizationWriteFn,
 } from "./SummarizationService.ts";
 import { summarizationOutputSchema } from "./SummarizationService.ts";
+import { textModel, warnedOfSwap } from "./textModel.ts";
 
 /**
  * Effect teaching note: This file is the boundary between the Effect world
  * and the Vercel AI SDK. It's deliberately kept out of SummarizationService.ts
- * so that the service module has no transitive dependency on @ai-sdk/google
+ * so that the service module has no transitive dependency on a model provider
  * at import time — tests can import SummarizationService without pulling in
  * the AI SDK and paying its module-load cost.
  *
@@ -26,9 +26,16 @@ import { summarizationOutputSchema } from "./SummarizationService.ts";
  */
 
 type LlmSummarizerConfig = {
-	/** Gemini model ID (e.g. "gemini-2.5-flash"). */
+	/** Model id, a Claude or a Gemini one (e.g. "claude-opus-5-6"). */
 	modelId: string;
 };
+
+/**
+ * The settings both calls run a Claude model with. There is no temperature:
+ * Claude's current models refuse one and Gemini's ignore it, so nothing here
+ * makes two runs over the same sources give the same text.
+ */
+const CALL_SETTINGS = { effort: "medium" } as const;
 
 /**
  * The ledger prompt. It is the summarizer's whole prompt from before the
@@ -215,29 +222,32 @@ Revise this draft: keep what passed, and change only what the feedback names. Do
 }
 
 /**
- * Builds a SummarizationGenerateFn backed by Gemini via @ai-sdk/google: the
- * ledger call. Its highlights and prose are discarded; the writer's replace
+ * Builds a SummarizationGenerateFn backed by a language model: the ledger
+ * call. Its highlights and prose are discarded; the writer's replace
  * them.
  *
- * The Google provider reads GOOGLE_GENERATIVE_AI_API_KEY from the environment
- * automatically, so no API key is passed here. Callers construct this in the
- * CLI entry point where env config is loaded via dotenv, and pass the result
- * into SummarizationServiceLive.
+ * The provider reads its key from the environment (see `textModel`), so no API
+ * key is passed here. Callers construct this in the CLI entry point where env
+ * config is loaded via dotenv, and pass the result into
+ * SummarizationServiceLive.
  */
 function createLlmSummarizer(
 	config: LlmSummarizerConfig,
 ): SummarizationGenerateFn {
 	return async (input: SummarizationInput): Promise<SummarizationOutput> => {
 		const ledgerCall = await generateText({
-			model: google(config.modelId),
+			model: textModel(config.modelId),
 			system: LEDGER_INSTRUCTIONS,
-			// The fiscal list is a record, so the same sources should give the
-			// same list on every run.
-			temperature: 0,
+			providerOptions: { anthropic: CALL_SETTINGS },
 			prompt: buildSummarizationPrompt(input),
 			experimental_output: Output.object({
 				schema: summarizationOutputSchema,
 			}),
+		});
+		warnedOfSwap({
+			role: "ledger",
+			requested: config.modelId,
+			response: ledgerCall.response,
 		});
 		return ledgerCall.experimental_output;
 	};
@@ -273,17 +283,23 @@ function draftOfWritingCall(call: WritingCallResult): WrittenDraft {
 }
 
 /**
- * Builds a SummarizationWriteFn backed by Gemini: the writing call, given the
- * ledger the service settled. Configured and keyed like the ledger call.
+ * Builds a SummarizationWriteFn backed by a language model: the writing call,
+ * given the ledger the service settled. Configured and keyed like the ledger
+ * call.
  */
 function createLlmWriter(config: LlmSummarizerConfig): SummarizationWriteFn {
 	return async (input, ledger, revision) => {
 		const writingCall = await generateText({
-			model: google(config.modelId),
+			model: textModel(config.modelId),
 			system: WRITING_INSTRUCTIONS,
-			temperature: 0,
+			providerOptions: { anthropic: CALL_SETTINGS },
 			prompt: buildWritingPrompt(input, ledger, revision),
 			experimental_output: Output.object({ schema: writingOutputSchema }),
+		});
+		warnedOfSwap({
+			role: "writer",
+			requested: config.modelId,
+			response: writingCall.response,
 		});
 		return draftOfWritingCall(writingCall);
 	};

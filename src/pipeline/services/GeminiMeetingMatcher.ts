@@ -11,7 +11,7 @@ import type { MatchDecideFn } from "./MeetingMatchService.ts";
  */
 
 type GeminiMeetingMatcherConfig = {
-	/** Gemini model ID (e.g. "gemini-2.5-flash"). */
+	/** Gemini model ID (e.g. "gemini-3.5-flash-lite"). */
 	modelId: string;
 };
 
