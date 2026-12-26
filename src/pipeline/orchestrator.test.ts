@@ -127,6 +127,7 @@ type StubConfig = {
 	finalsiteScrapeError?: NetworkError;
 	finalsiteDownloadError?: NetworkError;
 	youtubeVideos?: YouTubeVideo[];
+	youtubeListError?: NetworkError;
 	summarizationResult?: SummarizationResult;
 	summarizationError?: Error;
 	/** Fails only the summarize calls it returns true for. */
@@ -215,9 +216,11 @@ function buildStubLayers(config: StubConfig) {
 
 	const youtube = Layer.succeed(YouTubeScraper, {
 		listPlaylistVideos: (playlistId) =>
-			Effect.sync(() => {
+			Effect.suspend(() => {
 				config.log.youtubeList.push(playlistId);
-				return config.youtubeVideos ?? [];
+				return config.youtubeListError
+					? Effect.fail(config.youtubeListError)
+					: Effect.succeed(config.youtubeVideos ?? []);
 			}),
 	});
 
@@ -2790,6 +2793,21 @@ describe("runPipeline video path", () => {
 			expect(log.held).toEqual([]);
 			expect(log.alert).toEqual([]);
 		});
+	});
+
+	it("lists a failing playlist again as many times as the network retry policy allows", async () => {
+		const log = emptyCallLog();
+		const layers = buildStubLayers({
+			log,
+			youtubeListError: new NetworkError({
+				url: "https://example.com/playlist",
+				message: "YouTube unreachable",
+			}),
+		});
+
+		await Effect.runPromise(run(layers, 0, { attempts: 2, baseDelayMs: 0 }));
+
+		expect(log.youtubeList).toHaveLength(3);
 	});
 
 	it("paces only the videos it transcribes", async () => {
