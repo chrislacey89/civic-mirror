@@ -899,6 +899,31 @@ describe("runPipeline", () => {
 		expect(log.alert[0].body).toContain("this body was skipped");
 	});
 
+	it("fetches failing eGov listings again as many times as the network retry policy allows", async () => {
+		const log = emptyCallLog();
+		const layers = buildStubLayers({
+			log,
+			egovScrapeError: new NetworkError({
+				url: "https://example.com/listings",
+				message: "portal unreachable",
+			}),
+		});
+
+		const program = runPipeline({
+			bodies: [{ slug: "body", name: "Body", egovSearchType: "12" }],
+			crawlDelayMs: 0,
+			youtubeDelayMs: 0,
+			networkRetry: { attempts: 2, baseDelayMs: 0 },
+			llmRetry: { attempts: 0, baseDelayMs: 0 },
+			extractPdfText: async () => ({ text: "text", method: "text-layer" }),
+			dryRun: false,
+		}).pipe(Effect.provide(layers));
+
+		await Effect.runPromise(program);
+
+		expect(log.egovScrape).toBe(3);
+	});
+
 	it("asks for a failing summary once, whatever the LLM retry policy", async () => {
 		const log = emptyCallLog();
 		const layers = buildStubLayers({
