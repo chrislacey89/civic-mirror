@@ -2069,7 +2069,6 @@ function runDramaDetectForVideo(input: {
 	video: VideoRef;
 	meetingDate: string;
 	networkRetry?: RetryPolicy;
-	now?: Date;
 }): Effect.Effect<
 	PipelineResult,
 	never,
@@ -2089,7 +2088,7 @@ function runDramaDetectForVideo(input: {
 			input.networkRetry ?? DEFAULT_NETWORK_RETRY,
 		),
 		llmSchedule: scheduleFromPolicy(DEFAULT_LLM_RETRY),
-		now: input.now ?? new Date(),
+		now: new Date(),
 		enabledSources: new Set(PIPELINE_SOURCES),
 	};
 
