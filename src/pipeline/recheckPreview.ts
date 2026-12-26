@@ -53,6 +53,7 @@ const round = z.object({
 	code: checkReport,
 	judge: z.union([checkReport, z.literal("unavailable"), z.literal("skipped")]),
 	judgeFingerprint: z.string().nullable(),
+	judgeGated: z.array(gateId).optional(),
 	gateFailures: z.number().int(),
 	styleScore: z.number(),
 	groundedFigures: z.number().int(),
