@@ -9,9 +9,7 @@ import {
 
 /**
  * Effect teaching note: This is the boundary between the Effect world and
- * the Vercel AI SDK, mirroring `LlmSummarizer.ts`. The new detector uses
- * the canonical AI SDK v6 `output` parameter (the existing summarizer still
- * uses the v5 alias `experimental_output` — out of scope for this slice).
+ * the Vercel AI SDK, which Gemini is called through.
  *
  * `thinkingConfig` gives Gemini 2.5 Flash dedicated reasoning tokens before
  * it emits the structured output, replacing prompt-engineered chain-of-

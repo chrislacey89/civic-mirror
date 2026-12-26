@@ -18,12 +18,16 @@ export interface JudgeInput {
 /**
  * A model judge for the checks code cannot decide. `run` resolves to a
  * report with a verdict for every id in `JUDGE_OWNS`, or to "unavailable";
- * it may also reject, which the caller treats as unavailable.
+ * it may also reject, which the caller treats as unavailable. The call is
+ * aborted when `signal` fires.
  */
 export interface Judge {
 	/** `judgeFingerprint` of the model, prompt and settings this judge runs. */
 	readonly fingerprint: string;
-	readonly run: (input: JudgeInput) => Promise<CheckReport | "unavailable">;
+	readonly run: (
+		input: JudgeInput,
+		signal?: AbortSignal,
+	) => Promise<CheckReport | "unavailable">;
 }
 
 /** The judgment checks the judge decides; the ones #195 calibrated. */

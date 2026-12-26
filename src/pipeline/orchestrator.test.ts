@@ -122,8 +122,12 @@ type StubConfig = {
 	log: CallLog;
 	egovListings?: EgovDocumentListing[];
 	egovScrapeError?: NetworkError;
+	egovDownloadError?: NetworkError;
 	finalsiteListings?: FinalsiteMeetingListing[];
+	finalsiteScrapeError?: NetworkError;
+	finalsiteDownloadError?: NetworkError;
 	youtubeVideos?: YouTubeVideo[];
+	youtubeListError?: NetworkError;
 	summarizationResult?: SummarizationResult;
 	summarizationError?: Error;
 	/** Fails only the summarize calls it returns true for. */
@@ -181,30 +185,42 @@ function buildStubLayers(config: StubConfig) {
 					: Effect.succeed(config.egovListings ?? []);
 			}),
 		downloadDocument: (url) =>
-			Effect.sync(() => {
+			Effect.suspend(() => {
 				config.log.egovDownload.push(url);
-				return new TextEncoder().encode("fake pdf").buffer as ArrayBuffer;
+				return config.egovDownloadError
+					? Effect.fail(config.egovDownloadError)
+					: Effect.succeed(
+							new TextEncoder().encode("fake pdf").buffer as ArrayBuffer,
+						);
 			}),
 	});
 
 	const finalsite = Layer.succeed(FinalsiteScraper, {
 		scrapeListings: () =>
-			Effect.sync(() => {
+			Effect.suspend(() => {
 				config.log.finalsiteScrape += 1;
-				return config.finalsiteListings ?? [];
+				return config.finalsiteScrapeError
+					? Effect.fail(config.finalsiteScrapeError)
+					: Effect.succeed(config.finalsiteListings ?? []);
 			}),
 		downloadDocument: (uuid) =>
-			Effect.sync(() => {
+			Effect.suspend(() => {
 				config.log.finalsiteDownload.push(uuid);
-				return new TextEncoder().encode("fake pdf").buffer as ArrayBuffer;
+				return config.finalsiteDownloadError
+					? Effect.fail(config.finalsiteDownloadError)
+					: Effect.succeed(
+							new TextEncoder().encode("fake pdf").buffer as ArrayBuffer,
+						);
 			}),
 	});
 
 	const youtube = Layer.succeed(YouTubeScraper, {
 		listPlaylistVideos: (playlistId) =>
-			Effect.sync(() => {
+			Effect.suspend(() => {
 				config.log.youtubeList.push(playlistId);
-				return config.youtubeVideos ?? [];
+				return config.youtubeListError
+					? Effect.fail(config.youtubeListError)
+					: Effect.succeed(config.youtubeVideos ?? []);
 			}),
 	});
 
@@ -899,7 +915,144 @@ describe("runPipeline", () => {
 		expect(log.alert[0].body).toContain("this body was skipped");
 	});
 
-	it("retries a failing LLM call exactly `attempts` more times before giving up", async () => {
+	it("fetches failing eGov listings again as many times as the network retry policy allows", async () => {
+		const log = emptyCallLog();
+		const layers = buildStubLayers({
+			log,
+			egovScrapeError: new NetworkError({
+				url: "https://example.com/listings",
+				message: "portal unreachable",
+			}),
+		});
+
+		const program = runPipeline({
+			bodies: [{ slug: "body", name: "Body", egovSearchType: "12" }],
+			crawlDelayMs: 0,
+			youtubeDelayMs: 0,
+			networkRetry: { attempts: 2, baseDelayMs: 0 },
+			llmRetry: { attempts: 0, baseDelayMs: 0 },
+			extractPdfText: async () => ({ text: "text", method: "text-layer" }),
+			dryRun: false,
+		}).pipe(Effect.provide(layers));
+
+		await Effect.runPromise(program);
+
+		expect(log.egovScrape).toBe(3);
+	});
+
+	it("downloads a failing eGov document again as many times as the network retry policy allows", async () => {
+		const log = emptyCallLog();
+		const layers = buildStubLayers({
+			log,
+			egovListings: [
+				{
+					id: 1,
+					title: "First",
+					date: "01/01/2026",
+					downloadUrl: "https://example.com/doc/1",
+					meetingDate: "2026-01-01",
+					documentType: "minutes",
+				},
+			],
+			egovDownloadError: new NetworkError({
+				url: "https://example.com/doc/1",
+				message: "portal unreachable",
+			}),
+		});
+
+		const program = runPipeline({
+			bodies: [{ slug: "body", name: "Body", egovSearchType: "12" }],
+			crawlDelayMs: 0,
+			youtubeDelayMs: 0,
+			networkRetry: { attempts: 2, baseDelayMs: 0 },
+			llmRetry: { attempts: 0, baseDelayMs: 0 },
+			extractPdfText: async () => ({ text: "text", method: "text-layer" }),
+			dryRun: false,
+		}).pipe(Effect.provide(layers));
+
+		await Effect.runPromise(program);
+
+		expect(log.egovDownload).toHaveLength(3);
+	});
+
+	it("fetches failing Finalsite listings again as many times as the network retry policy allows", async () => {
+		const log = emptyCallLog();
+		const layers = buildStubLayers({
+			log,
+			finalsiteScrapeError: new NetworkError({
+				url: "https://example.com/school-board",
+				message: "portal unreachable",
+			}),
+		});
+
+		const program = runPipeline({
+			bodies: [
+				{
+					slug: "body",
+					name: "Body",
+					finalsiteUrl: "https://example.com/school-board",
+				},
+			],
+			crawlDelayMs: 0,
+			youtubeDelayMs: 0,
+			networkRetry: { attempts: 2, baseDelayMs: 0 },
+			llmRetry: { attempts: 0, baseDelayMs: 0 },
+			extractPdfText: async () => ({ text: "text", method: "text-layer" }),
+			dryRun: false,
+		}).pipe(Effect.provide(layers));
+
+		await Effect.runPromise(program);
+
+		expect(log.finalsiteScrape).toBe(3);
+	});
+
+	it("downloads a failing Finalsite document again as many times as the network retry policy allows", async () => {
+		const log = emptyCallLog();
+		const layers = buildStubLayers({
+			log,
+			finalsiteListings: [
+				{
+					date: "January 20, 2026",
+					meetingType: "Regular Meeting",
+					year: 2026,
+					documents: [
+						{
+							uuid: "uuid-minutes",
+							documentType: "minutes",
+							downloadUrl: "/fs/resource-manager/view/uuid-minutes",
+							fileName: "minutes.pdf",
+						},
+					],
+				},
+			],
+			finalsiteDownloadError: new NetworkError({
+				url: "https://example.com/fs/resource-manager/view/uuid-minutes",
+				message: "portal unreachable",
+			}),
+		});
+
+		const program = runPipeline({
+			bodies: [
+				{
+					slug: "body",
+					name: "Body",
+					finalsiteUrl: "https://example.com/school-board",
+				},
+			],
+			crawlDelayMs: 0,
+			youtubeDelayMs: 0,
+			networkRetry: { attempts: 2, baseDelayMs: 0 },
+			llmRetry: { attempts: 0, baseDelayMs: 0 },
+			extractPdfText: async () => ({ text: "text", method: "text-layer" }),
+			dryRun: false,
+		}).pipe(Effect.provide(layers));
+
+		await Effect.runPromise(program);
+
+		expect(log.finalsiteDownload).toHaveLength(3);
+	});
+
+	it("asks for a failing summary once, whatever the LLM retry policy", async () => {
 		const log = emptyCallLog();
 		const layers = buildStubLayers({
 			log,
@@ -928,9 +1081,8 @@ describe("runPipeline", () => {
 
 		const result = await Effect.runPromise(program);
 
-		// RetryPolicy.attempts is "additional attempts beyond the first":
-		// 1 initial call + 2 retries.
-		expect(log.summarize).toHaveLength(3);
+		// The service has already retried each model call it makes.
+		expect(log.summarize).toHaveLength(1);
 		expect(log.store).toHaveLength(0);
 		expect(result.errors).toBe(1);
 	});
@@ -2107,6 +2259,31 @@ describe("runPipeline video path", () => {
 		expect(log.alert[0].body).toContain("MeetingMatchError");
 	});
 
+	it("runs a failing check again as many times as the LLM retry policy allows", async () => {
+		const log = emptyCallLog();
+		const layers = buildStubLayers({
+			log,
+			youtubeVideos: [REGULAR],
+			meetingSourceState: minutesMeeting,
+			matchResult: new MeetingMatchError({ message: "model unavailable" }),
+		});
+
+		const result = await Effect.runPromise(
+			runPipeline({
+				bodies: [TOWN_COUNCIL],
+				crawlDelayMs: 0,
+				youtubeDelayMs: 0,
+				networkRetry: { attempts: 0, baseDelayMs: 0 },
+				llmRetry: { attempts: 2, baseDelayMs: 0 },
+				extractPdfText: async () => ({ text: "unused", method: "text-layer" }),
+				dryRun: false,
+			}).pipe(Effect.provide(layers)),
+		);
+
+		expect(log.match).toHaveLength(3);
+		expect(result).toEqual({ processed: 0, errors: 1 });
+	});
+
 	it("holds a video with disabled captions as no-captions when its meeting has documents, without running the check", async () => {
 		const log = emptyCallLog();
 		const layers = buildStubLayers({
@@ -2616,6 +2793,21 @@ describe("runPipeline video path", () => {
 			expect(log.held).toEqual([]);
 			expect(log.alert).toEqual([]);
 		});
+	});
+
+	it("lists a failing playlist again as many times as the network retry policy allows", async () => {
+		const log = emptyCallLog();
+		const layers = buildStubLayers({
+			log,
+			youtubeListError: new NetworkError({
+				url: "https://example.com/playlist",
+				message: "YouTube unreachable",
+			}),
+		});
+
+		await Effect.runPromise(run(layers, 0, { attempts: 2, baseDelayMs: 0 }));
+
+		expect(log.youtubeList).toHaveLength(3);
 	});
 
 	it("paces only the videos it transcribes", async () => {
@@ -3678,7 +3870,6 @@ describe("runDramaDetectForVideo", () => {
 			},
 			meetingDate: "2026-04-15",
 			networkRetry: { attempts: 0, baseDelayMs: 0 },
-			llmRetry: { attempts: 0, baseDelayMs: 0 },
 		}).pipe(Effect.provide(layers));
 
 		const result = await Effect.runPromise(program);
@@ -3703,7 +3894,6 @@ describe("runDramaDetectForVideo", () => {
 			video: { videoId: "abc123", title: "Manual drama:detect abc123" },
 			meetingDate: "2026-04-15",
 			networkRetry: { attempts: 0, baseDelayMs: 0 },
-			llmRetry: { attempts: 0, baseDelayMs: 0 },
 		}).pipe(Effect.provide(layers));
 
 		await Effect.runPromise(program);
@@ -3726,7 +3916,6 @@ describe("runDramaDetectForVideo", () => {
 			},
 			meetingDate: "2026-04-15",
 			networkRetry: { attempts: 0, baseDelayMs: 0 },
-			llmRetry: { attempts: 0, baseDelayMs: 0 },
 		}).pipe(Effect.provide(layers));
 
 		await Effect.runPromise(program);

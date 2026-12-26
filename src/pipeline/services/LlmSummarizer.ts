@@ -1,8 +1,8 @@
-import { generateText, type LanguageModelUsage, Output } from "ai";
-import { z } from "zod";
+import { Schema } from "effect";
 import { LEDGER_FIGURE_RULE } from "#/pipeline/checks/figures.ts";
-import type { Revision, WrittenDraft } from "#/pipeline/checks/types.ts";
+import type { Revision } from "#/pipeline/checks/types.ts";
 import { sourceTextOfKind } from "#/pipeline/sources.ts";
+import { askClaude, type ClaudeSettings } from "./askClaude.ts";
 import type {
 	SummarizationGenerateFn,
 	SummarizationInput,
@@ -10,32 +10,28 @@ import type {
 	SummarizationWriteFn,
 } from "./SummarizationService.ts";
 import { summarizationOutputSchema } from "./SummarizationService.ts";
-import { textModel, warnedOfSwap } from "./textModel.ts";
 
 /**
- * Effect teaching note: This file is the boundary between the Effect world
- * and the Vercel AI SDK. It's deliberately kept out of SummarizationService.ts
- * so that the service module has no transitive dependency on a model provider
- * at import time — tests can import SummarizationService without pulling in
- * the AI SDK and paying its module-load cost.
+ * The ledger and writing calls: their prompts, and the two functions that ask
+ * Claude with them. They are kept out of SummarizationService.ts so that
+ * importing the service, as most tests do, does not load the Claude client.
  *
  * `createLlmSummarizer` and `createLlmWriter` return plain async
  * functions that match the `SummarizationGenerateFn` and
- * `SummarizationWriteFn` contracts. The orchestrator injects both into
+ * `SummarizationWriteFn` contracts. The composition root injects both into
  * `SummarizationServiceLive` in production; tests inject stubs instead.
  */
 
 type LlmSummarizerConfig = {
-	/** Model id, a Claude or a Gemini one (e.g. "claude-opus-5-6"). */
+	/** A Claude model id (e.g. "claude-opus-5-6"). */
 	modelId: string;
 };
 
-/**
- * The settings both calls run a Claude model with. There is no temperature:
- * Claude's current models refuse one and Gemini's ignore it, so nothing here
- * makes two runs over the same sources give the same text.
- */
-const CALL_SETTINGS = { effort: "medium" } as const;
+/** The settings both calls run their model with. */
+const CALL_SETTINGS = {
+	output_config: { effort: "medium" },
+	thinking: { type: "adaptive" },
+} as const satisfies ClaudeSettings;
 
 /**
  * The ledger prompt. It is the summarizer's whole prompt from before the
@@ -112,10 +108,11 @@ The highlights and prose are what a resident reads. highlights[0] is printed as 
 `.trim();
 
 /** The second call returns only the text; the ledger is already known. */
-const writingOutputSchema = z.object({
-	highlights: z.array(z.string()),
-	prose: z.string(),
+const writingOutputSchema = Schema.Struct({
+	highlights: Schema.Array(Schema.String),
+	prose: Schema.String,
 });
+
 const SOURCE_LABELS = {
 	documents: "DOCUMENTS",
 	transcript: "TRANSCRIPT",
@@ -232,59 +229,23 @@ Revise this draft: keep what passed, and change only what the feedback names. Do
  * call. Its highlights and prose are discarded; the writer's replace
  * them.
  *
- * The provider reads its key from the environment (see `textModel`), so no API
- * key is passed here. Callers construct this in the CLI entry point where env
- * config is loaded via dotenv, and pass the result into
- * SummarizationServiceLive.
+ * The API key is read from the environment when a call is made (see
+ * `askClaude`), so none is passed here.
  */
 function createLlmSummarizer(
 	config: LlmSummarizerConfig,
 ): SummarizationGenerateFn {
-	return async (input: SummarizationInput): Promise<SummarizationOutput> => {
-		const ledgerCall = await generateText({
-			model: textModel(config.modelId),
-			system: LEDGER_INSTRUCTIONS,
-			providerOptions: { anthropic: CALL_SETTINGS },
-			prompt: buildSummarizationPrompt(input),
-			experimental_output: Output.object({
-				schema: summarizationOutputSchema,
-			}),
-		});
-		warnedOfSwap({
+	return async (input, signal) => {
+		const answer = await askClaude({
 			role: "ledger",
-			requested: config.modelId,
-			response: ledgerCall.response,
+			modelId: config.modelId,
+			settings: CALL_SETTINGS,
+			system: LEDGER_INSTRUCTIONS,
+			prompt: buildSummarizationPrompt(input),
+			schema: summarizationOutputSchema,
+			signal,
 		});
-		return ledgerCall.experimental_output;
-	};
-}
-
-/** The parts of a writing call's result a draft records. */
-type WritingCallResult = {
-	experimental_output: { highlights: string[]; prose: string };
-	finishReason: string;
-	usage: Pick<
-		LanguageModelUsage,
-		"inputTokens" | "outputTokens" | "outputTokenDetails"
-	> & {
-		outputTokenDetails: Pick<
-			LanguageModelUsage["outputTokenDetails"],
-			"reasoningTokens"
-		>;
-	};
-};
-
-/** A writing call's text, with the finish reason and token counts it reported. */
-function draftOfWritingCall(call: WritingCallResult): WrittenDraft {
-	return {
-		highlights: call.experimental_output.highlights,
-		prose: call.experimental_output.prose,
-		finishReason: call.finishReason,
-		usage: {
-			inputTokens: call.usage.inputTokens ?? null,
-			outputTokens: call.usage.outputTokens ?? null,
-			reasoningTokens: call.usage.outputTokenDetails.reasoningTokens ?? null,
-		},
+		return answer.value;
 	};
 }
 
@@ -294,20 +255,22 @@ function draftOfWritingCall(call: WritingCallResult): WrittenDraft {
  * call.
  */
 function createLlmWriter(config: LlmSummarizerConfig): SummarizationWriteFn {
-	return async (input, ledger, revision) => {
-		const writingCall = await generateText({
-			model: textModel(config.modelId),
-			system: WRITING_INSTRUCTIONS,
-			providerOptions: { anthropic: CALL_SETTINGS },
-			prompt: buildWritingPrompt(input, ledger, revision),
-			experimental_output: Output.object({ schema: writingOutputSchema }),
-		});
-		warnedOfSwap({
+	return async ({ input, ledger, revision, signal }) => {
+		const answer = await askClaude({
 			role: "writer",
-			requested: config.modelId,
-			response: writingCall.response,
+			modelId: config.modelId,
+			settings: CALL_SETTINGS,
+			system: WRITING_INSTRUCTIONS,
+			prompt: buildWritingPrompt(input, ledger, revision),
+			schema: writingOutputSchema,
+			signal,
 		});
-		return draftOfWritingCall(writingCall);
+		return {
+			highlights: answer.value.highlights,
+			prose: answer.value.prose,
+			finishReason: answer.finishReason,
+			usage: answer.usage,
+		};
 	};
 }
 
@@ -316,6 +279,5 @@ export {
 	buildWritingPrompt,
 	createLlmSummarizer,
 	createLlmWriter,
-	draftOfWritingCall,
 };
 export type { LlmSummarizerConfig };

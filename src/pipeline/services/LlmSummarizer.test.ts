@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LEDGER_FIGURE_RULE } from "#/pipeline/checks/figures.ts";
+import { claudeReply, fakeClaudeApi } from "./fakeClaudeApi.ts";
 import { JUDGE_INSTRUCTIONS } from "./LlmJudge.ts";
 import {
 	buildSummarizationPrompt,
 	buildWritingPrompt,
 	createLlmSummarizer,
 	createLlmWriter,
-	draftOfWritingCall,
 	LEDGER_INSTRUCTIONS,
 	WRITING_INSTRUCTIONS,
 } from "./LlmSummarizer.ts";
@@ -331,48 +331,6 @@ describe("buildWritingPrompt", () => {
 	});
 });
 
-describe("draftOfWritingCall", () => {
-	const text = {
-		highlights: ["Council approves paving bid"],
-		prose: "It did.",
-	};
-
-	it("keeps the finish reason and token usage the call reported", () => {
-		expect(
-			draftOfWritingCall({
-				experimental_output: text,
-				finishReason: "stop",
-				usage: {
-					inputTokens: 1500,
-					outputTokens: 320,
-					outputTokenDetails: { textTokens: 280, reasoningTokens: 40 },
-				},
-			}),
-		).toEqual({
-			...text,
-			finishReason: "stop",
-			usage: { inputTokens: 1500, outputTokens: 320, reasoningTokens: 40 },
-		});
-	});
-
-	it("records a count the provider did not report as null", () => {
-		expect(
-			draftOfWritingCall({
-				experimental_output: text,
-				finishReason: "length",
-				usage: {
-					inputTokens: undefined,
-					outputTokens: 320,
-					outputTokenDetails: {
-						textTokens: undefined,
-						reasoningTokens: undefined,
-					},
-				},
-			}).usage,
-		).toEqual({ inputTokens: null, outputTokens: 320, reasoningTokens: null });
-	});
-});
-
 describe("the summary's model calls", () => {
 	const input = {
 		sources: [{ kind: "documents" as const, text: "Council met." }],
@@ -389,26 +347,20 @@ describe("the summary's model calls", () => {
 	/** What a call sent and warned of when the model `answering` replied. */
 	async function sentBy(
 		call: () => Promise<unknown>,
-		{ answering, reply }: { answering: string; reply: unknown },
+		{
+			answering,
+			reply,
+			usage,
+		}: { answering: string; reply: unknown; usage?: Record<string, unknown> },
 	) {
-		const bodies: Record<string, unknown>[] = [];
-		vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
-		vi.stubGlobal("fetch", async (_url: string | URL, init: RequestInit) => {
-			bodies.push(JSON.parse(String(init.body)));
-			return Response.json({
-				type: "message",
-				id: "msg_1",
-				role: "assistant",
-				model: answering,
-				content: [{ type: "text", text: JSON.stringify(reply) }],
-				stop_reason: "end_turn",
-				stop_sequence: null,
-				usage: { input_tokens: 10, output_tokens: 5 },
-			});
-		});
+		const sent = fakeClaudeApi(() => claudeReply(answering, reply, usage));
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		const result = await call();
-		return { bodies, result, warned: warn.mock.calls.flat().join("\n") };
+		return {
+			bodies: sent.map((request) => request.body),
+			result,
+			warned: warn.mock.calls.flat().join("\n"),
+		};
 	}
 
 	afterEach(() => {
@@ -418,35 +370,38 @@ describe("the summary's model calls", () => {
 	});
 
 	const config = { modelId: "claude-opus-5-6" };
+	const revision = {
+		feedback: [
+			{
+				checkId: "TRUNC" as const,
+				quote: "The council met to",
+				finding: "the prose stops before a sentence ends",
+			},
+		],
+		draft: { highlights: ["Council met"], prose: "The council met to" },
+	};
 	const calls = [
 		{
 			name: "ledger",
 			title: "ledger",
 			call: () => createLlmSummarizer(config)(input),
+			prompt: buildSummarizationPrompt(input),
 			instructions: LEDGER_INSTRUCTIONS,
 			reply: ledger,
 		},
 		{
 			name: "writer",
 			title: "writer",
-			call: () => createLlmWriter(config)(input, []),
+			call: () => createLlmWriter(config)({ input, ledger: [] }),
+			prompt: buildWritingPrompt(input, []),
 			instructions: WRITING_INSTRUCTIONS,
 			reply: written,
 		},
 		{
 			name: "writer",
 			title: "revising writer",
-			call: () =>
-				createLlmWriter(config)(input, [], {
-					feedback: [
-						{
-							checkId: "TRUNC",
-							quote: "The council met to",
-							finding: "the prose stops before a sentence ends",
-						},
-					],
-					draft: { highlights: ["Council met"], prose: "The council met to" },
-				}),
+			call: () => createLlmWriter(config)({ input, ledger: [], revision }),
+			prompt: buildWritingPrompt(input, [], revision),
 			instructions: WRITING_INSTRUCTIONS,
 			reply: written,
 		},
@@ -454,8 +409,9 @@ describe("the summary's model calls", () => {
 
 	it.each(
 		calls,
-	)("sends the $title call to the Claude model named, at a set effort and with no temperature", async ({
+	)("sends the $title call to the Claude model named, with its instructions and prompt, thinking at a set effort and with no temperature", async ({
 		call,
+		prompt,
 		instructions,
 		reply,
 	}) => {
@@ -468,10 +424,81 @@ describe("the summary's model calls", () => {
 		expect(bodies[0]).toMatchObject({
 			model: "claude-opus-5-6",
 			system: [{ type: "text", text: instructions }],
+			messages: [{ role: "user", content: [{ type: "text", text: prompt }] }],
 			output_config: { effort: "medium" },
+			thinking: { type: "adaptive" },
 		});
 		expect(bodies[0]).not.toHaveProperty("temperature");
 		expect(warned).toBe("");
+	});
+
+	it("sends a revision the feedback and the draft it is about", async () => {
+		const { bodies } = await sentBy(
+			() => createLlmWriter(config)({ input, ledger: [], revision }),
+			{ answering: "claude-opus-5-6", reply: written },
+		);
+		const sent = JSON.stringify(bodies[0]?.messages);
+		expect(sent).toContain("the prose stops before a sentence ends");
+		expect(sent).toContain("YOUR PREVIOUS DRAFT");
+		expect(sent).toContain("The council met to");
+	});
+
+	it("leaves out of a decision the fields the model answered null", async () => {
+		const decision = {
+			title: "Paving bid",
+			description: "Paving",
+			amount: 212400,
+			originalAmount: "$212,400",
+			status: "approved",
+			confidence: 0.95,
+			isRecurring: false,
+		};
+		const { result } = await sentBy(() => createLlmSummarizer(config)(input), {
+			answering: "claude-opus-5-6",
+			reply: {
+				...ledger,
+				fiscalDecisions: [
+					{
+						...decision,
+						budgetCategory: null,
+						voteRecord: null,
+						vendor: "E & B Paving",
+						fundingSource: null,
+						ordinanceNumber: null,
+					},
+				],
+			},
+		});
+		expect(result).toEqual({
+			...ledger,
+			fiscalDecisions: [{ ...decision, vendor: "E & B Paving" }],
+		});
+	});
+
+	it("records the writing call's finish reason and token counts, thinking included", async () => {
+		const write = () => createLlmWriter(config)({ input, ledger: [] });
+		const { result } = await sentBy(write, {
+			answering: "claude-opus-5-6",
+			reply: written,
+			usage: {
+				input_tokens: 1500,
+				output_tokens: 320,
+				output_tokens_details: { thinking_tokens: 40 },
+			},
+		});
+		expect(result).toEqual({
+			...written,
+			finishReason: "stop",
+			usage: { inputTokens: 1500, outputTokens: 320, reasoningTokens: 40 },
+		});
+	});
+
+	it("records a thinking count the API did not report as null", async () => {
+		const { result } = await sentBy(
+			() => createLlmWriter(config)({ input, ledger: [] }),
+			{ answering: "claude-opus-5-6", reply: written },
+		);
+		expect(result).toMatchObject({ usage: { reasoningTokens: null } });
 	});
 
 	it.each(

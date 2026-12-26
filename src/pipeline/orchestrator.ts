@@ -244,7 +244,11 @@ type RunPipelineInput = {
 	dryRun: boolean;
 	/** Retry policy for network operations (scrape, download). Defaults to {3, 500ms}. */
 	networkRetry?: RetryPolicy;
-	/** Retry policy for LLM calls (summarize). Defaults to {2, 1000ms}. */
+	/**
+	 * Retry policy for the same-meeting check. Defaults to {2, 1000ms}.
+	 * SummarizationService retries its own model calls, so a failed summary is
+	 * not asked for again here.
+	 */
 	llmRetry?: RetryPolicy;
 	/** Current time used for zero-results anomaly detection. Defaults to new Date(). */
 	now?: Date;
@@ -569,7 +573,7 @@ function attachDocumentsAndRegenerate(input: {
 			yield* storage.storeMeeting(input.meeting);
 		}
 
-		yield* regenerateWithRetry({
+		yield* regenerateAndAlert({
 			meetingId: input.meetingId,
 			bodyName: input.bodyName,
 			meetingDate: input.meeting.date,
@@ -582,10 +586,10 @@ function attachDocumentsAndRegenerate(input: {
 }
 
 /**
- * Rebuilds a meeting's summary if its sources changed, retrying a failed
- * model call, and alerts when the rebuilt summary is newly held.
+ * Rebuilds a meeting's summary if its sources changed, and alerts when the
+ * rebuilt summary is newly held.
  */
-function regenerateWithRetry(input: {
+function regenerateAndAlert(input: {
 	meetingId: number;
 	bodyName: string;
 	meetingDate: string;
@@ -607,12 +611,7 @@ function regenerateWithRetry(input: {
 			meetingContext: input.meetingContext,
 			glossary: input.glossary,
 			officials: input.officials,
-		}).pipe(
-			Effect.retry({
-				schedule: input.config.llmSchedule,
-				while: (error) => error._tag === "LlmError",
-			}),
-		);
+		});
 		yield* Effect.log("regenerate.finish").pipe(
 			Effect.annotateLogs({
 				meetingId: input.meetingId,
@@ -854,7 +853,7 @@ function processEgovListing(
 						reason: "already-stored",
 					}),
 				);
-				yield* regenerateWithRetry({
+				yield* regenerateAndAlert({
 					meetingId: existing.meetingId,
 					bodyName: body.name,
 					meetingDate,
@@ -972,14 +971,12 @@ function processEgovListing(
 		}
 
 		yield* Effect.log("egov.summarize.start");
-		const summary = yield* summarizer
-			.summarize({
-				sources: [{ kind: "documents", text: extraction.text }],
-				meetingContext: `${body.name}, ${meetingDate}`,
-				glossary: body.glossary,
-				officials: officialsFor(body.slug, meetingDate),
-			})
-			.pipe(Effect.retry(config.llmSchedule));
+		const summary = yield* summarizer.summarize({
+			sources: [{ kind: "documents", text: extraction.text }],
+			meetingContext: `${body.name}, ${meetingDate}`,
+			glossary: body.glossary,
+			officials: officialsFor(body.slug, meetingDate),
+		});
 		yield* Effect.log("egov.summarize.finish");
 
 		if (config.dryRun) return { processed: 1, errors: 0 };
@@ -1245,14 +1242,12 @@ function processFinalsiteListing(
 		}
 
 		yield* Effect.log("finalsite.summarize.start");
-		const summary = yield* summarizer
-			.summarize({
-				sources: readableSources,
-				meetingContext: `${body.name}, ${listing.date}`,
-				glossary: body.glossary,
-				officials: officialsFor(body.slug, meetingDate),
-			})
-			.pipe(Effect.retry(config.llmSchedule));
+		const summary = yield* summarizer.summarize({
+			sources: readableSources,
+			meetingContext: `${body.name}, ${listing.date}`,
+			glossary: body.glossary,
+			officials: officialsFor(body.slug, meetingDate),
+		});
 		yield* Effect.log("finalsite.summarize.finish");
 
 		if (config.dryRun) return { processed: 1, errors: 0 };
@@ -1438,7 +1433,7 @@ function processPlaylistVideo(
 			!existing.summarySourceKinds.includes("transcript")
 		) {
 			if (!config.dryRun) {
-				yield* regenerateWithRetry({
+				yield* regenerateAndAlert({
 					meetingId: existing.meetingId,
 					bodyName: body.name,
 					meetingDate: existing.date,
@@ -1725,14 +1720,12 @@ function transcribeAndSummarize(
 		);
 
 		yield* Effect.log("youtube.summarize.start");
-		const summary = yield* summarizer
-			.summarize({
-				sources: [{ kind: "transcript", text: transcript.rawText }],
-				meetingContext: `${body.name}, ${video.title}`,
-				glossary: body.glossary,
-				officials: officialsFor(body.slug, meetingDate),
-			})
-			.pipe(Effect.retry(config.llmSchedule));
+		const summary = yield* summarizer.summarize({
+			sources: [{ kind: "transcript", text: transcript.rawText }],
+			meetingContext: `${body.name}, ${video.title}`,
+			glossary: body.glossary,
+			officials: officialsFor(body.slug, meetingDate),
+		});
 		yield* Effect.log("youtube.summarize.finish");
 
 		return { transcript, summary };
@@ -1829,7 +1822,7 @@ function matchVideoToMeeting(input: {
 			"item",
 		);
 
-		yield* regenerateWithRetry({
+		yield* regenerateAndAlert({
 			meetingId: meeting.meetingId,
 			bodyName: body.name,
 			meetingDate: meeting.date,
@@ -2076,8 +2069,6 @@ function runDramaDetectForVideo(input: {
 	video: VideoRef;
 	meetingDate: string;
 	networkRetry?: RetryPolicy;
-	llmRetry?: RetryPolicy;
-	now?: Date;
 }): Effect.Effect<
 	PipelineResult,
 	never,
@@ -2096,8 +2087,8 @@ function runDramaDetectForVideo(input: {
 		networkSchedule: scheduleFromPolicy(
 			input.networkRetry ?? DEFAULT_NETWORK_RETRY,
 		),
-		llmSchedule: scheduleFromPolicy(input.llmRetry ?? DEFAULT_LLM_RETRY),
-		now: input.now ?? new Date(),
+		llmSchedule: scheduleFromPolicy(DEFAULT_LLM_RETRY),
+		now: new Date(),
 		enabledSources: new Set(PIPELINE_SOURCES),
 	};
 

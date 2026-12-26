@@ -79,15 +79,15 @@ async function setup(writeFn: SummarizationWriteFn = async () => WHOLE) {
 		StorageServiceLive(db),
 		SummarizationServiceLive({
 			model: "rewriting-model",
-			revisionRetry: Schedule.recurs(0),
+			callRetry: Schedule.recurs(0),
 			generateFn: async () => {
 				ledgerCalls++;
 				throw new Error("the ledger call must not run");
 			},
-			writeFn: async (input, ledger, revision) => {
+			writeFn: async (request) => {
 				writeCalls++;
-				writtenFrom.push(ledger);
-				return writeFn(input, ledger, revision);
+				writtenFrom.push(request.ledger);
+				return writeFn(request);
 			},
 		}),
 	);
