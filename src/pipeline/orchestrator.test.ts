@@ -124,6 +124,7 @@ type StubConfig = {
 	egovScrapeError?: NetworkError;
 	egovDownloadError?: NetworkError;
 	finalsiteListings?: FinalsiteMeetingListing[];
+	finalsiteScrapeError?: NetworkError;
 	youtubeVideos?: YouTubeVideo[];
 	summarizationResult?: SummarizationResult;
 	summarizationError?: Error;
@@ -194,9 +195,11 @@ function buildStubLayers(config: StubConfig) {
 
 	const finalsite = Layer.succeed(FinalsiteScraper, {
 		scrapeListings: () =>
-			Effect.sync(() => {
+			Effect.suspend(() => {
 				config.log.finalsiteScrape += 1;
-				return config.finalsiteListings ?? [];
+				return config.finalsiteScrapeError
+					? Effect.fail(config.finalsiteScrapeError)
+					: Effect.succeed(config.finalsiteListings ?? []);
 			}),
 		downloadDocument: (uuid) =>
 			Effect.sync(() => {
@@ -962,6 +965,37 @@ describe("runPipeline", () => {
 		await Effect.runPromise(program);
 
 		expect(log.egovDownload).toHaveLength(3);
+	});
+
+	it("fetches failing Finalsite listings again as many times as the network retry policy allows", async () => {
+		const log = emptyCallLog();
+		const layers = buildStubLayers({
+			log,
+			finalsiteScrapeError: new NetworkError({
+				url: "https://example.com/school-board",
+				message: "portal unreachable",
+			}),
+		});
+
+		const program = runPipeline({
+			bodies: [
+				{
+					slug: "body",
+					name: "Body",
+					finalsiteUrl: "https://example.com/school-board",
+				},
+			],
+			crawlDelayMs: 0,
+			youtubeDelayMs: 0,
+			networkRetry: { attempts: 2, baseDelayMs: 0 },
+			llmRetry: { attempts: 0, baseDelayMs: 0 },
+			extractPdfText: async () => ({ text: "text", method: "text-layer" }),
+			dryRun: false,
+		}).pipe(Effect.provide(layers));
+
+		await Effect.runPromise(program);
+
+		expect(log.finalsiteScrape).toBe(3);
 	});
 
 	it("asks for a failing summary once, whatever the LLM retry policy", async () => {
