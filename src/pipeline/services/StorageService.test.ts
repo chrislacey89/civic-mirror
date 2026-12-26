@@ -6,7 +6,7 @@ import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { Effect } from "effect";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import * as schema from "#/db/schema.ts";
 import type { ScoredDramaCategory } from "#/lib/drama-levels.ts";
 import { checkDraft, toPublication } from "#/pipeline/checks/prePublish.ts";
@@ -19,6 +19,20 @@ import {
 	StorageService,
 	StorageServiceLive,
 } from "./StorageService.ts";
+
+// Gates A2 as well, so these tests cover a check the judge can fail after code
+// passed it, whichever checks production gates today.
+vi.mock("#/pipeline/checks/judge.ts", async (importOriginal) => {
+	const original =
+		await importOriginal<typeof import("#/pipeline/checks/judge.ts")>();
+	const JUDGE_GATED = { documents: ["A2", "A5"], transcript: [] } as const;
+	return {
+		...original,
+		JUDGE_GATED,
+		gatedFor: (input: Parameters<typeof original.gatedFor>[0]) =>
+			JUDGE_GATED[original.splitOf(input)],
+	};
+});
 
 const ZERO_SCORES = {
 	procedural_breakdown: { score: 0, evidenceQuotes: [] },
@@ -2309,7 +2323,7 @@ describe("StorageService", () => {
 			expect(rounds.map((r) => r.judgeFingerprint)).toEqual(["judge-fp-1"]);
 		});
 
-		it("lists an A2 fail from a round stored without its gated list", async () => {
+		it("lists the gates the judge decided, not code's unchecked A5 the judge passed", async () => {
 			const db = await createTestDb();
 			const base = held("run-judged");
 			const [round] = base.rounds;
@@ -2347,46 +2361,6 @@ describe("StorageService", () => {
 
 			expect(row?.meetingId).toBe(meeting.id);
 			expect(row?.gateFails).toEqual([{ id: "A2", evidence: "a stray claim" }]);
-		});
-
-		it("lists the judge's fails on the checks its round recorded as gated", async () => {
-			const db = await createTestDb();
-			const base = held("run-judged");
-			const [round] = base.rounds;
-			const judged = {
-				...base,
-				rounds: [
-					{
-						...round,
-						code: {
-							verdicts: {
-								...round.code.verdicts,
-								TRUNC: { outcome: "pass" as const },
-								A5: { outcome: "unchecked" as const, reason: "names to judge" },
-								A2: { outcome: "pass" as const },
-							},
-						},
-						judge: {
-							verdicts: {
-								A5: { outcome: "fail" as const, evidence: "a name" },
-								A2: { outcome: "fail" as const, evidence: "a stray claim" },
-							},
-						},
-						judgeGated: ["A5" as const],
-						judgeFingerprint: "judge-fp-1",
-					},
-				],
-			};
-			await run(db, (s) =>
-				s.storeMeeting({
-					...testMeetingInput,
-					summary: { ...testMeetingInput.summary, publication: judged },
-				}),
-			);
-
-			const [row] = await run(db, (s) => s.listHeldSummaries());
-
-			expect(row?.gateFails.map((fail) => fail.id)).toEqual(["A5"]);
 		});
 
 		it("names no resident in a held summary's evidence when A5 fails", async () => {

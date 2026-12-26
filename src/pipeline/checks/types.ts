@@ -129,8 +129,6 @@ export interface Round {
 	readonly judge: CheckReport | "unavailable" | "skipped";
 	/** The judge's fingerprint when it was asked; null when it was not. */
 	readonly judgeFingerprint: string | null;
-	/** The gates the judge's verdict decided, when it was asked. */
-	readonly judgeGated?: readonly GateId[];
 	/** Gates failed or unchecked, by code and by the judge's gated verdicts. */
 	readonly gateFailures: number;
 	/** 0–26. */

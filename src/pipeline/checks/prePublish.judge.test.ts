@@ -104,7 +104,6 @@ describe("prePublish with a judge", () => {
 			gateFails: ["A2"],
 		});
 		expect(outcome.rounds[0]?.judgeFingerprint).toBe("fp-1");
-		expect(outcome.rounds[0]?.judgeGated).toEqual(["A2", "A5"]);
 		expect(gateEvidence(outcome)).toEqual(["A2 (judge): sensibly suggested"]);
 	});
 
