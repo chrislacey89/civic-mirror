@@ -122,6 +122,7 @@ type StubConfig = {
 	log: CallLog;
 	egovListings?: EgovDocumentListing[];
 	egovScrapeError?: NetworkError;
+	egovDownloadError?: NetworkError;
 	finalsiteListings?: FinalsiteMeetingListing[];
 	youtubeVideos?: YouTubeVideo[];
 	summarizationResult?: SummarizationResult;
@@ -181,9 +182,13 @@ function buildStubLayers(config: StubConfig) {
 					: Effect.succeed(config.egovListings ?? []);
 			}),
 		downloadDocument: (url) =>
-			Effect.sync(() => {
+			Effect.suspend(() => {
 				config.log.egovDownload.push(url);
-				return new TextEncoder().encode("fake pdf").buffer as ArrayBuffer;
+				return config.egovDownloadError
+					? Effect.fail(config.egovDownloadError)
+					: Effect.succeed(
+							new TextEncoder().encode("fake pdf").buffer as ArrayBuffer,
+						);
 			}),
 	});
 
@@ -922,6 +927,41 @@ describe("runPipeline", () => {
 		await Effect.runPromise(program);
 
 		expect(log.egovScrape).toBe(3);
+	});
+
+	it("downloads a failing eGov document again as many times as the network retry policy allows", async () => {
+		const log = emptyCallLog();
+		const layers = buildStubLayers({
+			log,
+			egovListings: [
+				{
+					id: 1,
+					title: "First",
+					date: "01/01/2026",
+					downloadUrl: "https://example.com/doc/1",
+					meetingDate: "2026-01-01",
+					documentType: "minutes",
+				},
+			],
+			egovDownloadError: new NetworkError({
+				url: "https://example.com/doc/1",
+				message: "portal unreachable",
+			}),
+		});
+
+		const program = runPipeline({
+			bodies: [{ slug: "body", name: "Body", egovSearchType: "12" }],
+			crawlDelayMs: 0,
+			youtubeDelayMs: 0,
+			networkRetry: { attempts: 2, baseDelayMs: 0 },
+			llmRetry: { attempts: 0, baseDelayMs: 0 },
+			extractPdfText: async () => ({ text: "text", method: "text-layer" }),
+			dryRun: false,
+		}).pipe(Effect.provide(layers));
+
+		await Effect.runPromise(program);
+
+		expect(log.egovDownload).toHaveLength(3);
 	});
 
 	it("asks for a failing summary once, whatever the LLM retry policy", async () => {
