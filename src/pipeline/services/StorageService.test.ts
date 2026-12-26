@@ -2349,7 +2349,21 @@ describe("StorageService", () => {
 			expect(row?.gateFails).toEqual([{ id: "A2", evidence: "a stray claim" }]);
 		});
 
-		it("lists the judge's fails on the checks its round recorded as gated", async () => {
+		const passed = { outcome: "pass" as const };
+		const unchecked = {
+			outcome: "unchecked" as const,
+			reason: "names to judge",
+		};
+
+		it.each([
+			{ judgeGated: ["A5" as const], codeA5: unchecked, listed: ["A5"] },
+			{ judgeGated: ["A2" as const], codeA5: passed, listed: ["A2"] },
+			{ judgeGated: [], codeA5: passed, listed: [] },
+		])("lists $listed for a round recorded as gating $judgeGated", async ({
+			judgeGated,
+			codeA5,
+			listed,
+		}) => {
 			const db = await createTestDb();
 			const base = held("run-judged");
 			const [round] = base.rounds;
@@ -2362,7 +2376,7 @@ describe("StorageService", () => {
 							verdicts: {
 								...round.code.verdicts,
 								TRUNC: { outcome: "pass" as const },
-								A5: { outcome: "pass" as const },
+								A5: codeA5,
 								A2: { outcome: "pass" as const },
 							},
 						},
@@ -2372,7 +2386,7 @@ describe("StorageService", () => {
 								A2: { outcome: "fail" as const, evidence: "a stray claim" },
 							},
 						},
-						judgeGated: ["A2" as const],
+						judgeGated,
 						judgeFingerprint: "judge-fp-1",
 					},
 				],
@@ -2386,7 +2400,7 @@ describe("StorageService", () => {
 
 			const [row] = await run(db, (s) => s.listHeldSummaries());
 
-			expect(row?.gateFails.map((fail) => fail.id)).toEqual(["A2"]);
+			expect(row?.gateFails.map((fail) => fail.id)).toEqual(listed);
 		});
 
 		it("names no resident in a held summary's evidence when A5 fails", async () => {
