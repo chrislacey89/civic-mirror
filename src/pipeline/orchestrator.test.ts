@@ -3702,7 +3702,6 @@ describe("runDramaDetectForVideo", () => {
 			},
 			meetingDate: "2026-04-15",
 			networkRetry: { attempts: 0, baseDelayMs: 0 },
-			llmRetry: { attempts: 0, baseDelayMs: 0 },
 		}).pipe(Effect.provide(layers));
 
 		const result = await Effect.runPromise(program);
@@ -3727,7 +3726,6 @@ describe("runDramaDetectForVideo", () => {
 			video: { videoId: "abc123", title: "Manual drama:detect abc123" },
 			meetingDate: "2026-04-15",
 			networkRetry: { attempts: 0, baseDelayMs: 0 },
-			llmRetry: { attempts: 0, baseDelayMs: 0 },
 		}).pipe(Effect.provide(layers));
 
 		await Effect.runPromise(program);
@@ -3750,7 +3748,6 @@ describe("runDramaDetectForVideo", () => {
 			},
 			meetingDate: "2026-04-15",
 			networkRetry: { attempts: 0, baseDelayMs: 0 },
-			llmRetry: { attempts: 0, baseDelayMs: 0 },
 		}).pipe(Effect.provide(layers));
 
 		await Effect.runPromise(program);
