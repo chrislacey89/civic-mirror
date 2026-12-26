@@ -111,7 +111,7 @@ describe("SummarizationService", () => {
 							writeFn: writes(output),
 							generateFn: async () => output,
 							judge,
-							judgeRetry: Schedule.recurs(1),
+							callRetry: Schedule.recurs(1),
 							...timing,
 						}),
 					),
@@ -378,6 +378,7 @@ describe("SummarizationService", () => {
 				Effect.provide(
 					SummarizationServiceLive({
 						model: "gemini-2.5-flash",
+						callRetry: Schedule.recurs(0),
 						writeFn: writes(),
 						generateFn: async () => {
 							throw new Error("API quota exceeded");
@@ -504,7 +505,7 @@ describe("SummarizationService", () => {
 			/** Summarizes from both kinds of source, counting the ledger calls. */
 			async function revising(
 				writeFn: SummarizationWriteFn,
-				revisionRetry = Schedule.recurs(0),
+				callRetry = Schedule.recurs(0),
 			) {
 				let ledgerCalls = 0;
 				const result = await Effect.runPromise(
@@ -524,7 +525,7 @@ describe("SummarizationService", () => {
 								model: "gemini-2.5-flash",
 								writeFn,
 								roundCap: 7,
-								revisionRetry,
+								callRetry,
 								generateFn: async () => {
 									ledgerCalls++;
 									return {
@@ -544,12 +545,10 @@ describe("SummarizationService", () => {
 
 			it("revises a held draft from its feedback and its text, and the ledger call runs exactly as often as without revision", async () => {
 				const revisions: (Revision | undefined)[] = [];
-				const { result, ledgerCalls } = await revising(
-					async (_input, _ledger, given) => {
-						revisions.push(given);
-						return revisions.length === 1 ? cut : whole;
-					},
-				);
+				const { result, ledgerCalls } = await revising(async ({ revision }) => {
+					revisions.push(revision);
+					return revisions.length === 1 ? cut : whole;
+				});
 
 				expect(ledgerCalls).toBe(2);
 				expect(revisions).toHaveLength(2);
@@ -809,7 +808,7 @@ describe("SummarizationService", () => {
 									? answers.fromEverySource
 									: answers.fromDocuments;
 							},
-							writeFn: async (input, ledger) => {
+							writeFn: async ({ input, ledger }) => {
 								written.push({
 									input,
 									ledger,
@@ -1050,7 +1049,7 @@ describe("SummarizationService", () => {
 										: [],
 								);
 							},
-							writeFn: async (input, ledger) => {
+							writeFn: async ({ input, ledger }) => {
 								written.push({
 									input,
 									ledger,

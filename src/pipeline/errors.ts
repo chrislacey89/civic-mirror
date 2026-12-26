@@ -1,4 +1,4 @@
-import { Data } from "effect";
+import { Data, type Duration } from "effect";
 
 /**
  * Effect-style tagged errors for the pipeline.
@@ -37,9 +37,16 @@ export class TranscriptionError extends Data.TaggedError("TranscriptionError")<{
 	readonly message: string;
 }> {}
 
-/** LLM API call failed or returned unparseable output. */
+/**
+ * LLM API call failed or returned unparseable output. Failures are retryable
+ * unless `retryable` is false.
+ */
 export class LlmError extends Data.TaggedError("LlmError")<{
 	readonly model: string;
+	/** False when asking again cannot help, as when the API refuses the key. */
+	readonly retryable?: boolean;
+	/** How long the API asked to wait before the next call. */
+	readonly retryAfter?: Duration.Duration | undefined;
 	readonly message: string;
 }> {}
 

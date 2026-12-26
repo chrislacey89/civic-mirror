@@ -57,10 +57,10 @@ function rewriteWith(writeFn: SummarizationWriteFn, roundCap = 1) {
 				SummarizationServiceLive({
 					model: "gemini-2.5-flash",
 					roundCap,
-					revisionRetry: Schedule.recurs(0),
-					writeFn: async (input, ledger, revision) => {
-						written.push(ledger);
-						return writeFn(input, ledger, revision);
+					callRetry: Schedule.recurs(0),
+					writeFn: async (request) => {
+						written.push(request.ledger);
+						return writeFn(request);
 					},
 					generateFn: async () => {
 						ledgerCalls++;
