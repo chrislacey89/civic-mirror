@@ -7,7 +7,11 @@ import {
 	uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import type { DramaCategory, DramaLevel } from "../lib/drama-levels";
-import type { CheckReport, SummaryHeldReason } from "../pipeline/checks/types";
+import type {
+	CheckReport,
+	GateId,
+	SummaryHeldReason,
+} from "../pipeline/checks/types";
 import type { HeldReason } from "../pipeline/held";
 import type { SourceDisagreement, SourceKind } from "../pipeline/sources";
 
@@ -215,6 +219,7 @@ export const summaryRounds = sqliteTable(
 		verdicts: text({ mode: "json" }).notNull().$type<{
 			code: CheckReport;
 			judge: CheckReport | "unavailable" | "skipped";
+			judgeGated?: readonly GateId[];
 		}>(),
 		gateFailures: integer("gate_failures").notNull(),
 		styleScore: integer("style_score").notNull(),

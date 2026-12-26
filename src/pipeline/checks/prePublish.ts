@@ -166,6 +166,7 @@ async function roundOf(
 		...coded,
 		judge: await ask(judge, { context, draft }),
 		judgeFingerprint: judge.fingerprint,
+		judgeGated: gated,
 	};
 	return {
 		...judged,
