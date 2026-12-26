@@ -5,13 +5,13 @@ import type { MatchDecideFn } from "./MeetingMatchService.ts";
 
 /**
  * Effect teaching note: This is the boundary between the Effect world and
- * the Vercel AI SDK, mirroring `GeminiSummarizer.ts`. `MeetingMatchService`
+ * the Vercel AI SDK, mirroring `LlmSummarizer.ts`. `MeetingMatchService`
  * owns the question and the decision rule; this file owns only the model
  * call, so swapping vendors means writing another `MatchDecideFn`.
  */
 
 type GeminiMeetingMatcherConfig = {
-	/** Gemini model ID (e.g. "gemini-2.5-flash"). */
+	/** Gemini model ID (e.g. "gemini-3.5-flash-lite"). */
 	modelId: string;
 };
 

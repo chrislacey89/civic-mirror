@@ -2309,7 +2309,7 @@ describe("StorageService", () => {
 			expect(rounds.map((r) => r.judgeFingerprint)).toEqual(["judge-fp-1"]);
 		});
 
-		it("lists the gates the judge decided, not code's unchecked A5 the judge passed", async () => {
+		it("lists an A2 fail from a round stored without its gated list", async () => {
 			const db = await createTestDb();
 			const base = held("run-judged");
 			const [round] = base.rounds;
@@ -2347,6 +2347,60 @@ describe("StorageService", () => {
 
 			expect(row?.meetingId).toBe(meeting.id);
 			expect(row?.gateFails).toEqual([{ id: "A2", evidence: "a stray claim" }]);
+		});
+
+		const passed = { outcome: "pass" as const };
+		const unchecked = {
+			outcome: "unchecked" as const,
+			reason: "names to judge",
+		};
+
+		it.each([
+			{ judgeGated: ["A5" as const], codeA5: unchecked, listed: ["A5"] },
+			{ judgeGated: ["A2" as const], codeA5: passed, listed: ["A2"] },
+			{ judgeGated: [], codeA5: passed, listed: [] },
+		])("lists $listed for a round recorded as gating $judgeGated", async ({
+			judgeGated,
+			codeA5,
+			listed,
+		}) => {
+			const db = await createTestDb();
+			const base = held("run-judged");
+			const [round] = base.rounds;
+			const judged = {
+				...base,
+				rounds: [
+					{
+						...round,
+						code: {
+							verdicts: {
+								...round.code.verdicts,
+								TRUNC: { outcome: "pass" as const },
+								A5: codeA5,
+								A2: { outcome: "pass" as const },
+							},
+						},
+						judge: {
+							verdicts: {
+								A5: { outcome: "fail" as const, evidence: "a name" },
+								A2: { outcome: "fail" as const, evidence: "a stray claim" },
+							},
+						},
+						judgeGated,
+						judgeFingerprint: "judge-fp-1",
+					},
+				],
+			};
+			await run(db, (s) =>
+				s.storeMeeting({
+					...testMeetingInput,
+					summary: { ...testMeetingInput.summary, publication: judged },
+				}),
+			);
+
+			const [row] = await run(db, (s) => s.listHeldSummaries());
+
+			expect(row?.gateFails.map((fail) => fail.id)).toEqual(listed);
 		});
 
 		it("names no resident in a held summary's evidence when A5 fails", async () => {

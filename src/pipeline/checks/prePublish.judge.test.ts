@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Judge } from "./judge.ts";
 import { gateEvidence, prePublish } from "./prePublish.ts";
 import type {
@@ -9,6 +9,20 @@ import type {
 	Verdict,
 	WrittenDraft,
 } from "./types.ts";
+
+// Gates A2 as well, so these tests cover a check the judge can fail after code
+// passed it, whichever checks production gates today.
+vi.mock("#/pipeline/checks/judge.ts", async (importOriginal) => {
+	const original =
+		await importOriginal<typeof import("#/pipeline/checks/judge.ts")>();
+	const JUDGE_GATED = { documents: ["A2", "A5"], transcript: [] } as const;
+	return {
+		...original,
+		JUDGE_GATED,
+		gatedFor: (input: Parameters<typeof original.gatedFor>[0]) =>
+			JUDGE_GATED[original.splitOf(input)],
+	};
+});
 
 const documentsMeeting: CheckContext = {
 	input: {
@@ -90,6 +104,7 @@ describe("prePublish with a judge", () => {
 			gateFails: ["A2"],
 		});
 		expect(outcome.rounds[0]?.judgeFingerprint).toBe("fp-1");
+		expect(outcome.rounds[0]?.judgeGated).toEqual(["A2", "A5"]);
 		expect(gateEvidence(outcome)).toEqual(["A2 (judge): sensibly suggested"]);
 	});
 
@@ -167,6 +182,7 @@ describe("prePublish with a judge", () => {
 			kind: "publish-flagged",
 			styleFails: ["A2"],
 		});
+		expect(outcome.rounds[0]?.judgeGated).toEqual([]);
 	});
 
 	it("does not ask the judge about a draft that fails a code gate", async () => {

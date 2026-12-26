@@ -1,11 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CheckContext } from "#/pipeline/checks/types.ts";
 import {
 	buildJudgePrompt,
+	createLlmJudge,
 	JUDGE_INSTRUCTIONS,
 	reportOf,
-} from "./GeminiJudge.ts";
-import { buildWritingPrompt } from "./GeminiSummarizer.ts";
+} from "./LlmJudge.ts";
+import { buildWritingPrompt } from "./LlmSummarizer.ts";
 
 const context: CheckContext = {
 	input: {
@@ -151,5 +152,67 @@ describe("reportOf", () => {
 		["there is no output", undefined],
 	])("is unavailable when %s", (_, output) => {
 		expect(reportOf(output)).toBe("unavailable");
+	});
+});
+
+/** A Messages API reply from `model` whose text is `output` as JSON. */
+function claudeReply(model: string, output: unknown): Response {
+	return Response.json({
+		type: "message",
+		id: "msg_1",
+		role: "assistant",
+		model,
+		content: [{ type: "text", text: JSON.stringify(output) }],
+		stop_reason: "end_turn",
+		stop_sequence: null,
+		usage: { input_tokens: 10, output_tokens: 5 },
+	});
+}
+
+describe("createLlmJudge", () => {
+	const passing = {
+		A2: verdict("pass"),
+		A4: verdict("pass"),
+		A5: verdict("pass"),
+	};
+
+	/** What the judge resolves to, and what it sent, when `answering` replies. */
+	async function judged(answering: string) {
+		const sent: { url: string; body: Record<string, unknown> }[] = [];
+		vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+		vi.stubGlobal("fetch", async (url: string | URL, init: RequestInit) => {
+			sent.push({ url: String(url), body: JSON.parse(String(init.body)) });
+			return claudeReply(answering, passing);
+		});
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const judge = createLlmJudge({ modelId: "claude-sonnet-5-6" });
+		const report = await judge.run({ context, draft });
+		return { report, sent, warned: warn.mock.calls.flat().join("\n") };
+	}
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.unstubAllEnvs();
+		vi.restoreAllMocks();
+	});
+
+	it("asks the Claude model it names, at a set effort and with no temperature", async () => {
+		const { report, sent } = await judged("claude-sonnet-5-6");
+		expect(report).toMatchObject({ verdicts: { A5: { outcome: "pass" } } });
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.url).toContain("api.anthropic.com");
+		expect(sent[0]?.body).toMatchObject({
+			model: "claude-sonnet-5-6",
+			system: [{ type: "text", text: JUDGE_INSTRUCTIONS }],
+			output_config: { effort: "medium" },
+		});
+		expect(sent[0]?.body).not.toHaveProperty("temperature");
+	});
+
+	it("is unavailable, and names both models, when another model answers", async () => {
+		const { report, warned } = await judged("claude-haiku-5-5");
+		expect(report).toBe("unavailable");
+		expect(warned).toContain("claude-sonnet-5-6");
+		expect(warned).toContain("claude-haiku-5-5");
 	});
 });

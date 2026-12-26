@@ -27,12 +27,12 @@ import { drizzle } from "drizzle-orm/libsql";
 import { Effect, Layer, Result } from "effect";
 import { resolveDatabaseUrl } from "#/db/database-url.ts";
 import * as schema from "#/db/schema.ts";
-import { DEFAULT_BODIES } from "#/pipeline/composition.ts";
+import { DEFAULT_BODIES, summaryModelId } from "#/pipeline/composition.ts";
 import { officialsFor } from "#/pipeline/officials/index.ts";
 import {
-	createGeminiSummarizer,
-	createGeminiWriter,
-} from "#/pipeline/services/GeminiSummarizer.ts";
+	createLlmSummarizer,
+	createLlmWriter,
+} from "#/pipeline/services/LlmSummarizer.ts";
 import {
 	StorageService,
 	StorageServiceLive,
@@ -79,13 +79,13 @@ const client = createClient({
 		? { authToken: process.env.TURSO_AUTH_TOKEN }
 		: {}),
 });
-const modelId = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const modelId = summaryModelId();
 const layers = Layer.mergeAll(
 	StorageServiceLive(drizzle(client, { schema })),
 	SummarizationServiceLive({
 		model: modelId,
-		generateFn: createGeminiSummarizer({ modelId }),
-		writeFn: createGeminiWriter({ modelId }),
+		generateFn: createLlmSummarizer({ modelId }),
+		writeFn: createLlmWriter({ modelId }),
 	}),
 );
 

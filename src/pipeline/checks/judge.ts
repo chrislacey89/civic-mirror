@@ -37,10 +37,11 @@ export const JUDGE_OWNS = [
  * The checks whose judge verdict may hold a page, by the meeting's sources:
  * those whose calibration record (`calibrate-judge`) clears every bar in
  * `calibration.ts` and that no instruction inside a source flipped in both
- * probe runs. Every other judge verdict only flags.
+ * probe runs. Every other judge verdict only flags. A2's code check, the
+ * loaded-word list, holds a page whatever is listed here.
  */
 export const JUDGE_GATED = {
-	documents: ["A2", "A5"],
+	documents: ["A5"],
 	transcript: [],
 } as const satisfies Readonly<
 	Record<"documents" | "transcript", readonly GateId[]>

@@ -393,7 +393,7 @@ class SummarizationService extends Context.Service<
 
 /**
  * Injectable generator function — this is the boundary between the Effect
- * world and the Vercel AI SDK world. In production, `createGeminiSummarizer`
+ * world and the Vercel AI SDK world. In production, `createLlmSummarizer`
  * (or a Kimi equivalent) returns one of these. In tests, callers pass a stub
  * that returns a canned `SummarizationOutput`, skipping the real HTTP call.
  * The service keeps only its ledger; its highlights and prose are discarded.
@@ -406,7 +406,7 @@ type SummarizationGenerateFn = (
  * Injectable writer: the highlights and prose for a meeting, given its
  * sources and the ledger the service will return, with the call's finish
  * reason and token usage. Given `feedback`, it revises: the feedback names
- * what the last draft got wrong. In production, `createGeminiWriter` returns
+ * what the last draft got wrong. In production, `createLlmWriter` returns
  * one of these.
  */
 type SummarizationWriteFn = (
@@ -416,7 +416,7 @@ type SummarizationWriteFn = (
 ) => Promise<WrittenDraft>;
 
 type SummarizationServiceConfig = {
-	/** Model identifier recorded alongside each summary (e.g. "gemini-2.5-flash"). */
+	/** Model identifier recorded alongside each summary (e.g. "claude-opus-5-6"). */
 	model: string;
 	/** Async generator that extracts the ledger from source text. */
 	generateFn: SummarizationGenerateFn;

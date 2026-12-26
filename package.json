@@ -28,6 +28,7 @@
     "ralph": "./ralph.sh 5"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^3.0.150",
     "@ai-sdk/google": "^3.0.60",
     "@ai-sdk/moonshotai": "^2.0.16",
     "@effect/platform-node": "4.0.1",

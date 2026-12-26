@@ -10,7 +10,6 @@ import {
 	mapSumToLevel,
 	type ScoredDramaCategory,
 } from "#/lib/drama-levels.ts";
-import { JUDGE_GATED } from "#/pipeline/checks/judge.ts";
 import {
 	decided,
 	type GateFailEvidence,
@@ -1201,16 +1200,8 @@ async function listHeldSummariesQuery(
 	return result;
 }
 
-/**
- * Returns the documents split's gated checks, and only compiles while the
- * transcript split gates none: the second argument must be the empty tuple.
- */
-function documentsOnly<Documents extends readonly GateId[]>(
-	documents: Documents,
-	_transcript: readonly [],
-): Documents {
-	return documents;
-}
+/** The gates the judge decided for a round stored without its gated list. */
+const UNRECORDED_JUDGE_GATED: readonly GateId[] = ["A2", "A5"];
 
 /**
  * The gates the latest run's best round failed. Rounds do not record which
@@ -1230,13 +1221,9 @@ function gateFailsOfBestRound(
 				round.prose === stored.prose &&
 				JSON.stringify(round.highlights) === JSON.stringify(stored.highlights),
 		) ?? run.reduce((a, b) => (b.gateFailures < a.gateFailures ? b : a));
-	// A held summary with a judge's verdict is a documents meeting: the judge
-	// runs only when code left no other gate failed, and only that split gates.
-	// The call below stops compiling if the transcript split ever gates a
-	// check, which would make this documents-only list wrong.
 	const verdicts = decided(
 		best.verdicts,
-		documentsOnly(JUDGE_GATED.documents, JUDGE_GATED.transcript),
+		best.verdicts.judgeGated ?? UNRECORDED_JUDGE_GATED,
 	).verdicts;
 	const judged =
 		typeof best.verdicts.judge === "object" ? best.verdicts.judge : null;
@@ -1515,7 +1502,11 @@ async function insertSummaryRounds(
 				round: round.round,
 				highlights: [...round.draft.highlights],
 				prose: round.draft.prose,
-				verdicts: { code: round.code, judge: round.judge },
+				verdicts: {
+					code: round.code,
+					judge: round.judge,
+					judgeGated: round.judgeGated,
+				},
 				gateFailures: round.gateFailures,
 				styleScore: round.styleScore,
 				groundedFigures: round.groundedFigures,

@@ -13,15 +13,15 @@ import { AlertServiceLive } from "#/pipeline/services/AlertService.ts";
 import { DramaDetectionServiceLive } from "#/pipeline/services/DramaDetectionService.ts";
 import { FinalsiteScraperLive } from "#/pipeline/services/FinalsiteScraper.ts";
 import { createGeminiDramaDetector } from "#/pipeline/services/GeminiDramaDetector.ts";
-import {
-	createGeminiJudge,
-	JUDGE_MODEL_ID,
-} from "#/pipeline/services/GeminiJudge.ts";
 import { createGeminiMeetingMatcher } from "#/pipeline/services/GeminiMeetingMatcher.ts";
 import {
-	createGeminiSummarizer,
-	createGeminiWriter,
-} from "#/pipeline/services/GeminiSummarizer.ts";
+	createLlmJudge,
+	JUDGE_MODEL_ID,
+} from "#/pipeline/services/LlmJudge.ts";
+import {
+	createLlmSummarizer,
+	createLlmWriter,
+} from "#/pipeline/services/LlmSummarizer.ts";
 import { MeetingMatchServiceLive } from "#/pipeline/services/MeetingMatchService.ts";
 import { extractPdfText } from "#/pipeline/services/PdfExtractor.ts";
 import { EgovScraperLive } from "#/pipeline/services/ScraperService.ts";
@@ -124,6 +124,20 @@ const DEFAULT_BODIES: BodyConfig[] = [
 	},
 ];
 
+/** Extracts a meeting's ledger and writes its summary, unless SUMMARY_MODEL is set. */
+const DEFAULT_SUMMARY_MODEL = "claude-opus-5-6";
+
+/**
+ * Matches a video to its meeting and scores Process Watch, unless GEMINI_MODEL
+ * is set.
+ */
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+/** The model summaries are written with. */
+function summaryModelId(): string {
+	return readEnv("SUMMARY_MODEL") ?? DEFAULT_SUMMARY_MODEL;
+}
+
 function readEnv(name: string): string | undefined {
 	const value = process.env[name];
 	return value && value.length > 0 ? value : undefined;
@@ -189,8 +203,8 @@ function buildProductionLayers(input: BuildLayersInput) {
 	});
 	const db = drizzle(client, { schema });
 
-	const geminiModelId = readEnv("GEMINI_MODEL") ?? "gemini-2.5-flash";
-	const geminiGenerator = createGeminiSummarizer({ modelId: geminiModelId });
+	const summaryModel = summaryModelId();
+	const geminiModelId = readEnv("GEMINI_MODEL") ?? DEFAULT_GEMINI_MODEL;
 
 	const resendApiKey = input.dryRun ? undefined : readEnv("RESEND_API_KEY");
 	const resendFrom =
@@ -220,12 +234,12 @@ function buildProductionLayers(input: BuildLayersInput) {
 	const transcription = YouTubeCaptionProviderLive();
 
 	const summarization = SummarizationServiceLive({
-		model: geminiModelId,
-		generateFn: geminiGenerator,
-		writeFn: createGeminiWriter({ modelId: geminiModelId }),
+		model: summaryModel,
+		generateFn: createLlmSummarizer({ modelId: summaryModel }),
+		writeFn: createLlmWriter({ modelId: summaryModel }),
 		roundCap: DEFAULT_ROUND_CAP,
 		// The judge runs the model it was calibrated with, whatever the writer runs.
-		judge: createGeminiJudge({ modelId: JUDGE_MODEL_ID }),
+		judge: createLlmJudge({ modelId: JUDGE_MODEL_ID }),
 	});
 
 	const meetingMatch = MeetingMatchServiceLive({
@@ -291,6 +305,7 @@ export {
 	parseSourcesFlag,
 	readEnv,
 	requireEnv,
+	summaryModelId,
 	buildProductionLayers,
 };
 export type { BuildLayersInput };

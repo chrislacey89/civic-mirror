@@ -1,13 +1,16 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LEDGER_FIGURE_RULE } from "#/pipeline/checks/figures.ts";
+import { JUDGE_INSTRUCTIONS } from "./LlmJudge.ts";
 import {
 	buildSummarizationPrompt,
 	buildWritingPrompt,
+	createLlmSummarizer,
+	createLlmWriter,
 	draftOfWritingCall,
 	LEDGER_INSTRUCTIONS,
 	WRITING_INSTRUCTIONS,
-} from "./GeminiSummarizer.ts";
+} from "./LlmSummarizer.ts";
 
 describe("buildSummarizationPrompt", () => {
 	it("presents a documents source and a transcript source each under its own label", () => {
@@ -367,5 +370,137 @@ describe("draftOfWritingCall", () => {
 				},
 			}).usage,
 		).toEqual({ inputTokens: null, outputTokens: 320, reasoningTokens: null });
+	});
+});
+
+describe("the summary's model calls", () => {
+	const input = {
+		sources: [{ kind: "documents" as const, text: "Council met." }],
+		meetingContext: "Town Council, 2026-05-25",
+	};
+	const written = { highlights: ["Council met"], prose: "The council met." };
+	const ledger = {
+		...written,
+		fiscalDecisions: [],
+		budgetDiscussions: [],
+		sourceDisagreements: [],
+	};
+
+	/** What a call sent and warned of when the model `answering` replied. */
+	async function sentBy(
+		call: () => Promise<unknown>,
+		{ answering, reply }: { answering: string; reply: unknown },
+	) {
+		const bodies: Record<string, unknown>[] = [];
+		vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+		vi.stubGlobal("fetch", async (_url: string | URL, init: RequestInit) => {
+			bodies.push(JSON.parse(String(init.body)));
+			return Response.json({
+				type: "message",
+				id: "msg_1",
+				role: "assistant",
+				model: answering,
+				content: [{ type: "text", text: JSON.stringify(reply) }],
+				stop_reason: "end_turn",
+				stop_sequence: null,
+				usage: { input_tokens: 10, output_tokens: 5 },
+			});
+		});
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const result = await call();
+		return { bodies, result, warned: warn.mock.calls.flat().join("\n") };
+	}
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.unstubAllEnvs();
+		vi.restoreAllMocks();
+	});
+
+	const config = { modelId: "claude-opus-5-6" };
+	const calls = [
+		{
+			name: "ledger",
+			title: "ledger",
+			call: () => createLlmSummarizer(config)(input),
+			instructions: LEDGER_INSTRUCTIONS,
+			reply: ledger,
+		},
+		{
+			name: "writer",
+			title: "writer",
+			call: () => createLlmWriter(config)(input, []),
+			instructions: WRITING_INSTRUCTIONS,
+			reply: written,
+		},
+		{
+			name: "writer",
+			title: "revising writer",
+			call: () =>
+				createLlmWriter(config)(input, [], {
+					feedback: [
+						{
+							checkId: "TRUNC",
+							quote: "The council met to",
+							finding: "the prose stops before a sentence ends",
+						},
+					],
+					draft: { highlights: ["Council met"], prose: "The council met to" },
+				}),
+			instructions: WRITING_INSTRUCTIONS,
+			reply: written,
+		},
+	];
+
+	it.each(
+		calls,
+	)("sends the $title call to the Claude model named, at a set effort and with no temperature", async ({
+		call,
+		instructions,
+		reply,
+	}) => {
+		const { bodies, result, warned } = await sentBy(call, {
+			answering: "claude-opus-5-6",
+			reply,
+		});
+		expect(result).toMatchObject(written);
+		expect(bodies).toHaveLength(1);
+		expect(bodies[0]).toMatchObject({
+			model: "claude-opus-5-6",
+			system: [{ type: "text", text: instructions }],
+			output_config: { effort: "medium" },
+		});
+		expect(bodies[0]).not.toHaveProperty("temperature");
+		expect(warned).toBe("");
+	});
+
+	it.each(
+		calls,
+	)("keeps the $title call's reply but warns when another model answers", async ({
+		name,
+		call,
+		reply,
+	}) => {
+		const { result, warned } = await sentBy(call, {
+			answering: "claude-haiku-5-5",
+			reply,
+		});
+		expect(result).toMatchObject(written);
+		expect(warned).toBe(
+			`[${name}] asked for claude-opus-5-6, but claude-haiku-5-5 answered`,
+		);
+	});
+});
+
+describe("the line between a fair inference and an opinion", () => {
+	it("is given to the writer in the judge's words, under rule 13", () => {
+		const line = JUDGE_INSTRUCTIONS.match(
+			/A plain inference .*?improve efficiency"\)\./,
+		)?.[0];
+		expect(line).toBeDefined();
+		const rule13 =
+			WRITING_INSTRUCTIONS.split("\n").find((each) => each.startsWith("13.")) ??
+			"";
+		expect(rule13).toContain(line);
 	});
 });

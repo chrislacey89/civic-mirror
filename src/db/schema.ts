@@ -7,7 +7,11 @@ import {
 	uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import type { DramaCategory, DramaLevel } from "../lib/drama-levels";
-import type { CheckReport, SummaryHeldReason } from "../pipeline/checks/types";
+import type {
+	CheckReport,
+	GateId,
+	SummaryHeldReason,
+} from "../pipeline/checks/types";
 import type { HeldReason } from "../pipeline/held";
 import type { SourceDisagreement, SourceKind } from "../pipeline/sources";
 
@@ -175,7 +179,7 @@ export const summaries = sqliteTable(
 			.references(() => meetings.id),
 		highlights: text({ mode: "json" }).notNull(), // string[]
 		prose: text().notNull(),
-		model: text().notNull(), // e.g. "gemini-2.5-flash"
+		model: text().notNull(), // e.g. "claude-opus-5-6"
 		sourceKinds: text("source_kinds", { mode: "json" })
 			.notNull()
 			.default(sql`'[]'`)
@@ -215,6 +219,7 @@ export const summaryRounds = sqliteTable(
 		verdicts: text({ mode: "json" }).notNull().$type<{
 			code: CheckReport;
 			judge: CheckReport | "unavailable" | "skipped";
+			judgeGated?: readonly GateId[];
 		}>(),
 		gateFailures: integer("gate_failures").notNull(),
 		styleScore: integer("style_score").notNull(),
@@ -318,7 +323,7 @@ export const dramaAssessments = sqliteTable(
 		level: text().notNull().$type<DramaLevel>(),
 		confidence: real().notNull(), // 0.0–1.0
 		promptVersion: text("prompt_version").notNull(), // e.g. "v1"
-		model: text().notNull(), // e.g. "gemini-2.5-flash"
+		model: text().notNull(), // e.g. "gemini-3.5-flash-lite"
 		headline: text().notNull(),
 		narrative: text().notNull(),
 		publishedAt: integer("published_at", { mode: "timestamp" }), // nullable

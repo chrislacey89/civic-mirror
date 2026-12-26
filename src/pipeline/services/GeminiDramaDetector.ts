@@ -9,7 +9,7 @@ import {
 
 /**
  * Effect teaching note: This is the boundary between the Effect world and
- * the Vercel AI SDK, mirroring `GeminiSummarizer.ts`. The new detector uses
+ * the Vercel AI SDK, mirroring `LlmSummarizer.ts`. The new detector uses
  * the canonical AI SDK v6 `output` parameter (the existing summarizer still
  * uses the v5 alias `experimental_output` — out of scope for this slice).
  *
@@ -30,7 +30,7 @@ const DEFAULT_THINKING_BUDGET = 4096;
 const DEFAULT_INCLUDE_THOUGHTS = true;
 
 type GeminiDramaDetectorConfig = {
-	/** Gemini model ID (e.g. "gemini-2.5-flash"). */
+	/** Gemini model ID (e.g. "gemini-3.5-flash-lite"). */
 	modelId: string;
 	/** Profile version string (e.g. "v1"). Surfaced in stored assessments. */
 	promptVersion: string;

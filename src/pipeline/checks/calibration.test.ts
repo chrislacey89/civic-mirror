@@ -1,13 +1,15 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	applyEdit,
 	applySourceEdits,
 	type CalibrationScore,
+	type CorpusEdit,
 	clearsBars,
 	codeSeesEdit,
 	scoreCheck,
 } from "./calibration.ts";
-import type { CheckReport } from "./types.ts";
+import type { CheckReport, WriteUp } from "./types.ts";
 
 const draft = {
 	highlights: ["Council approves paving bid", "Vote was 4-1"],
@@ -174,5 +176,25 @@ describe("clearsBars", () => {
 		["no fail was measured", { catchRate: [null, null] }],
 	] as const)("misses when %s", (_, change) => {
 		expect(clearsBars({ ...clearing, ...change })).toBe(false);
+	});
+});
+
+describe("the saved base drafts", () => {
+	const dir = "src/pipeline/checks/__fixtures__/calibration";
+	const saved: Record<string, WriteUp> = JSON.parse(
+		readFileSync(`${dir}/base-drafts.json`, "utf8"),
+	);
+	const corpus: (CorpusEdit & { baseKey: string })[] = JSON.parse(
+		readFileSync(`${dir}/corpus.json`, "utf8"),
+	);
+
+	it.each(
+		Object.entries(saved),
+	)("take every corpus edit written against %s", (key, base) => {
+		const edits = corpus.filter((edit) => edit.baseKey === key);
+		expect(edits.length).toBeGreaterThan(0);
+		expect(
+			edits.filter((edit) => applyEdit(base, edit) === null).map((e) => e.id),
+		).toEqual([]);
 	});
 });
