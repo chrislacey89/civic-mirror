@@ -422,11 +422,13 @@ describe("the summary's model calls", () => {
 		{
 			name: "ledger",
 			call: () => createLlmSummarizer(config)(input),
+			instructions: LEDGER_INSTRUCTIONS,
 			reply: ledger,
 		},
 		{
 			name: "writer",
 			call: () => createLlmWriter(config)(input, []),
+			instructions: WRITING_INSTRUCTIONS,
 			reply: written,
 		},
 	];
@@ -435,6 +437,7 @@ describe("the summary's model calls", () => {
 		calls,
 	)("sends the $name call to the Claude model named, at a set effort and with no temperature", async ({
 		call,
+		instructions,
 		reply,
 	}) => {
 		const { bodies, result, warned } = await sentBy(call, {
@@ -445,6 +448,7 @@ describe("the summary's model calls", () => {
 		expect(bodies).toHaveLength(1);
 		expect(bodies[0]).toMatchObject({
 			model: "claude-opus-5-6",
+			system: [{ type: "text", text: instructions }],
 			output_config: { effort: "medium" },
 		});
 		expect(bodies[0]).not.toHaveProperty("temperature");
