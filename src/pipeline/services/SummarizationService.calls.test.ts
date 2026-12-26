@@ -150,6 +150,26 @@ describe("a call the API refuses or defers", () => {
 		expect(sent).toHaveLength(4);
 	});
 
+	it("with no policy of its own, sends a request that always fails four times", async () => {
+		// TestClock does not reach the runtime a retry waits on, so the waits
+		// are cut at the timer.
+		const realSetTimeout = setTimeout;
+		vi.stubGlobal("setTimeout", (done: () => void) => realSetTimeout(done, 0));
+		// A fifth request is refused, so a policy with no limit still ends.
+		const sent = fakeClaudeApi((_, index) =>
+			index < 4
+				? claudeError(529, "overloaded_error")
+				: claudeError(401, "authentication_error"),
+		);
+		await Effect.runPromiseExit(
+			summarize({
+				generateFn: createLlmSummarizer(OPUS),
+				callRetry: undefined,
+			}),
+		);
+		expect(sent).toHaveLength(4);
+	});
+
 	it("asks again when Claude reports that its reply broke the schema", async () => {
 		const sent = fakeClaudeApi(async (_, index) => {
 			const reply = await claudeReply("claude-opus-5-6", LEDGER).json();
