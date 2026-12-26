@@ -2106,6 +2106,31 @@ describe("runPipeline video path", () => {
 		expect(log.alert[0].body).toContain("MeetingMatchError");
 	});
 
+	it("runs a failing check again as many times as the LLM retry policy allows", async () => {
+		const log = emptyCallLog();
+		const layers = buildStubLayers({
+			log,
+			youtubeVideos: [REGULAR],
+			meetingSourceState: minutesMeeting,
+			matchResult: new MeetingMatchError({ message: "model unavailable" }),
+		});
+
+		const result = await Effect.runPromise(
+			runPipeline({
+				bodies: [TOWN_COUNCIL],
+				crawlDelayMs: 0,
+				youtubeDelayMs: 0,
+				networkRetry: { attempts: 0, baseDelayMs: 0 },
+				llmRetry: { attempts: 2, baseDelayMs: 0 },
+				extractPdfText: async () => ({ text: "unused", method: "text-layer" }),
+				dryRun: false,
+			}).pipe(Effect.provide(layers)),
+		);
+
+		expect(log.match).toHaveLength(3);
+		expect(result).toEqual({ processed: 0, errors: 1 });
+	});
+
 	it("holds a video with disabled captions as no-captions when its meeting has documents, without running the check", async () => {
 		const log = emptyCallLog();
 		const layers = buildStubLayers({
