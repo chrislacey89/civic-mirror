@@ -899,7 +899,7 @@ describe("runPipeline", () => {
 		expect(log.alert[0].body).toContain("this body was skipped");
 	});
 
-	it("retries a failing LLM call exactly `attempts` more times before giving up", async () => {
+	it("asks for a failing summary once, whatever the LLM retry policy", async () => {
 		const log = emptyCallLog();
 		const layers = buildStubLayers({
 			log,
@@ -928,9 +928,8 @@ describe("runPipeline", () => {
 
 		const result = await Effect.runPromise(program);
 
-		// RetryPolicy.attempts is "additional attempts beyond the first":
-		// 1 initial call + 2 retries.
-		expect(log.summarize).toHaveLength(3);
+		// The service has already retried each model call it makes.
+		expect(log.summarize).toHaveLength(1);
 		expect(log.store).toHaveLength(0);
 		expect(result.errors).toBe(1);
 	});
