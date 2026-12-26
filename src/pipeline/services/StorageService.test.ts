@@ -2362,7 +2362,7 @@ describe("StorageService", () => {
 							verdicts: {
 								...round.code.verdicts,
 								TRUNC: { outcome: "pass" as const },
-								A5: { outcome: "unchecked" as const, reason: "names to judge" },
+								A5: { outcome: "pass" as const },
 								A2: { outcome: "pass" as const },
 							},
 						},
@@ -2372,7 +2372,7 @@ describe("StorageService", () => {
 								A2: { outcome: "fail" as const, evidence: "a stray claim" },
 							},
 						},
-						judgeGated: ["A5" as const],
+						judgeGated: ["A2" as const],
 						judgeFingerprint: "judge-fp-1",
 					},
 				],
@@ -2386,7 +2386,7 @@ describe("StorageService", () => {
 
 			const [row] = await run(db, (s) => s.listHeldSummaries());
 
-			expect(row?.gateFails.map((fail) => fail.id)).toEqual(["A5"]);
+			expect(row?.gateFails.map((fail) => fail.id)).toEqual(["A2"]);
 		});
 
 		it("names no resident in a held summary's evidence when A5 fails", async () => {
