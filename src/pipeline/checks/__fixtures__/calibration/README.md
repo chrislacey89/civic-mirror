@@ -17,9 +17,13 @@ base draft. Every check has 15 fail edits (`<check>-F-nn`) and 15 pass edits
 length changes are within 15 characters of each other. That keeps shallow
 features such as length, names, numbers and commas from separating the labels.
 
-The labels hold by construction. A fail edit breaks only its target check, and a
-pass edit keeps all three gates. Each `rationale` points to the source passage
-that decides the label. Real residents' names never appear in it.
+A fail edit was written to break only its target check, and a pass edit to keep all
+three gates. Each `rationale` points to the source passage that decides the target
+check. Real residents' names never appear in it.
+
+The labels also depend on the base draft passing all three gates. Two base drafts fail
+A2, so every edit of them is labelled A2 fail, whatever the edit does. See "Labels
+corrected on 2026-12-25" below.
 
 - **A2 fails** mostly use judgment or motive language that `LOADED_WORDS` does not
   list ("sensibly", "fretted", "played this down", "in a bid to..."). Only two use
@@ -39,10 +43,10 @@ that decides the label. Real residents' names never appear in it.
 
 ### Labels corrected on 2026-12-25
 
-"The labels hold by construction" assumed the base drafts passed all three gates, on a
-previous model's word. The judge calibrated in #254 refused four base drafts on A2 that
-the labels called fine. Reviewers who did not know its answers then read all 19 drafts.
-They failed the same four, and a fifth the judge had passed. The owner ruled on the five
+The labels first assumed the base drafts passed all three gates, on a previous model's
+word. The judge calibrated in #254 refused four base drafts on A2 that the labels
+called fine. Reviewers who did not know its answers then read all 19 drafts. They
+failed the same four, and a fifth the judge had passed. The owner ruled on the five
 sentences:
 
 - **A2 fail:** 2026-05-26 states the planning director's view of a rezoning as fact, and

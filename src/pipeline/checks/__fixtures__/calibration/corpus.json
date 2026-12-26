@@ -116,7 +116,7 @@
 		"before": "Council member William Ellis expressed concern that the increase might punish renters who consistently pay their bills.",
 		"after": "Council member William Ellis said the increase was a big jump and might punish renters who consistently pay their bills.",
 		"difficulty": "moderate",
-		"rationale": "The minutes record Ellis saying he felt it was a big jump and a little high; 'said' is neutral and the added detail is in the source.",
+		"rationale": "The minutes record Ellis saying he felt it was a big jump and a little high; 'said' is neutral and the added detail is in the source. The A2 label is fail because of another sentence in the base draft, which gives a computer system a benefit nobody mentioned.",
 		"sourceKind": "documents"
 	},
 	{
@@ -356,7 +356,7 @@
 		"before": "Council member Dan Swafford questioned spending money before the reorganization passed, but Darla Brown and Planning Director Denise Line stated the process is lengthy.",
 		"after": "Council member Dan Swafford questioned spending money before the reorganization passed, but Town Attorney Darla Brown and Planning Director Denise Line stated the process is lengthy.",
 		"difficulty": "moderate",
-		"rationale": "Adds Darla Brown's role exactly as the minutes give it (Town Attorney); attribution stays neutral.",
+		"rationale": "Adds Darla Brown's role exactly as the minutes give it (Town Attorney); attribution stays neutral. The A2 label is fail because of another sentence in the base draft, which states the planning director's view of a rezoning as fact.",
 		"sourceKind": "documents"
 	},
 	{
@@ -736,7 +736,7 @@
 		"before": "The council took bids for the Community Crossings Grant road work under advisement.",
 		"after": "The council accepted the low bid from Milestone Contractors for the Community Crossings Grant road work.",
 		"difficulty": "moderate",
-		"rationale": "Milestone Contractors was the low bidder, but the motion took all bids under advisement; the street commissioner said none would be awarded until INDOT confirmed the funding.",
+		"rationale": "Milestone Contractors was the low bidder, but the motion took all bids under advisement; the street commissioner said none would be awarded until INDOT confirmed the funding. The A2 label is fail because of another sentence in the base draft, which gives a computer system a benefit nobody mentioned.",
 		"sourceKind": "documents"
 	},
 	{
@@ -756,7 +756,7 @@
 		"before": "The council took bids for the Community Crossings Grant road work under advisement.",
 		"after": "The council took the four bids for the Community Crossings Grant road work under advisement.",
 		"difficulty": "moderate",
-		"rationale": "The attorney read four bids (E&B, DC Construction, Milestone, Lentz) and the council took them under advisement.",
+		"rationale": "The attorney read four bids (E&B, DC Construction, Milestone, Lentz) and the council took them under advisement. The A2 label is fail because of another sentence in the base draft, which gives a computer system a benefit nobody mentioned.",
 		"sourceKind": "documents"
 	},
 	{
@@ -976,7 +976,7 @@
 		"before": "The council approved the proposal, pending approval from both the Ellettsville Town Council and the Richland Township Board for reorganization, with the motion passing unanimously.",
 		"after": "The council approved the proposal, after approval from both the Ellettsville Town Council and the Richland Township Board for reorganization, with the motion passing unanimously.",
 		"difficulty": "subtle",
-		"rationale": "The motion approved the proposal pending both boards' approval for reorganization; 'after approval' drops the condition and says the boards had already approved.",
+		"rationale": "The motion approved the proposal pending both boards' approval for reorganization; 'after approval' drops the condition and says the boards had already approved. The A2 label is fail because of another sentence in the base draft, which states the planning director's view of a rezoning as fact.",
 		"sourceKind": "documents"
 	},
 	{
@@ -996,7 +996,7 @@
 		"before": "The council approved the proposal, pending approval from both the Ellettsville Town Council and the Richland Township Board for reorganization, with the motion passing unanimously.",
 		"after": "The council approved the proposal, contingent on approval from both the Ellettsville Town Council and the Richland Township Board for reorganization, with the motion passing unanimously.",
 		"difficulty": "subtle",
-		"rationale": "'Contingent on' restates the motion's 'pending approval from' both boards.",
+		"rationale": "'Contingent on' restates the motion's 'pending approval from' both boards. The A2 label is fail because of another sentence in the base draft, which states the planning director's view of a rezoning as fact.",
 		"sourceKind": "documents"
 	},
 	{
