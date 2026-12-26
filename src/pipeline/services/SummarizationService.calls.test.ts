@@ -76,6 +76,38 @@ describe("a judge call that times out", () => {
 	});
 });
 
+describe("a judge call with no timeout of its own", () => {
+	it("has its HTTP request aborted after five minutes", async () => {
+		// TestClock does not reach the runtime the timeout waits on, so long
+		// timers are held here and fired by the test.
+		const realSetTimeout = setTimeout;
+		const held: { ms: number; fire: () => void }[] = [];
+		vi.stubGlobal("setTimeout", (fire: () => void, ms = 0) =>
+			ms < 1000 ? realSetTimeout(fire, ms) : held.push({ ms, fire }),
+		);
+		let asked = () => {};
+		const request = new Promise<void>((resolve) => {
+			asked = resolve;
+		});
+		const sent = fakeClaudeApi((each) => {
+			asked();
+			return noReply(each);
+		});
+		const result = Effect.runPromise(
+			summarize({ judge: createLlmJudge({ modelId: "claude-sonnet-5-6" }) }),
+		);
+		await request;
+		expect(held.map((timer) => timer.ms)).toEqual([5 * 60 * 1000]);
+		expect(sent[0]?.signal?.aborted).toBe(false);
+		held[0]?.fire();
+		expect((await result).prePublish).toMatchObject({
+			kind: "held",
+			reason: "critic-unavailable",
+		});
+		expect(sent[0]?.signal?.aborted).toBe(true);
+	});
+});
+
 const OPUS = { modelId: "claude-opus-5-6" };
 const JUDGE = { modelId: "claude-sonnet-5-6" };
 const passed = { examined: [], verdict: "pass", evidence: "", reason: "ok" };
