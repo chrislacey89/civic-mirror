@@ -182,6 +182,7 @@ describe("prePublish with a judge", () => {
 			kind: "publish-flagged",
 			styleFails: ["A2"],
 		});
+		expect(outcome.rounds[0]?.judgeGated).toEqual([]);
 	});
 
 	it("does not ask the judge about a draft that fails a code gate", async () => {
