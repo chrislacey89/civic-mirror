@@ -203,6 +203,7 @@ describe("createLlmJudge", () => {
 		expect(sent[0]?.url).toContain("api.anthropic.com");
 		expect(sent[0]?.body).toMatchObject({
 			model: "claude-sonnet-5-6",
+			system: [{ type: "text", text: JUDGE_INSTRUCTIONS }],
 			output_config: { effort: "medium" },
 		});
 		expect(sent[0]?.body).not.toHaveProperty("temperature");
