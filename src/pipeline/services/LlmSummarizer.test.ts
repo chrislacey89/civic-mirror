@@ -421,13 +421,32 @@ describe("the summary's model calls", () => {
 	const calls = [
 		{
 			name: "ledger",
+			title: "ledger",
 			call: () => createLlmSummarizer(config)(input),
 			instructions: LEDGER_INSTRUCTIONS,
 			reply: ledger,
 		},
 		{
 			name: "writer",
+			title: "writer",
 			call: () => createLlmWriter(config)(input, []),
+			instructions: WRITING_INSTRUCTIONS,
+			reply: written,
+		},
+		{
+			name: "writer",
+			title: "revising writer",
+			call: () =>
+				createLlmWriter(config)(input, [], {
+					feedback: [
+						{
+							checkId: "TRUNC",
+							quote: "The council met to",
+							finding: "the prose stops before a sentence ends",
+						},
+					],
+					draft: { highlights: ["Council met"], prose: "The council met to" },
+				}),
 			instructions: WRITING_INSTRUCTIONS,
 			reply: written,
 		},
@@ -435,7 +454,7 @@ describe("the summary's model calls", () => {
 
 	it.each(
 		calls,
-	)("sends the $name call to the Claude model named, at a set effort and with no temperature", async ({
+	)("sends the $title call to the Claude model named, at a set effort and with no temperature", async ({
 		call,
 		instructions,
 		reply,
@@ -457,7 +476,7 @@ describe("the summary's model calls", () => {
 
 	it.each(
 		calls,
-	)("keeps the $name call's reply but warns when another model answers", async ({
+	)("keeps the $title call's reply but warns when another model answers", async ({
 		name,
 		call,
 		reply,
