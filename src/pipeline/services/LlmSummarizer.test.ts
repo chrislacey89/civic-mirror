@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LEDGER_FIGURE_RULE } from "#/pipeline/checks/figures.ts";
+import { JUDGE_INSTRUCTIONS } from "./LlmJudge.ts";
 import {
 	buildSummarizationPrompt,
 	buildWritingPrompt,
@@ -465,5 +466,18 @@ describe("the summary's model calls", () => {
 		expect(warned).toBe(
 			`[${name}] asked for claude-opus-5-6, but claude-haiku-5-5 answered`,
 		);
+	});
+});
+
+describe("the line between a fair inference and an opinion", () => {
+	it("is given to the writer in the judge's words, under rule 13", () => {
+		const line = JUDGE_INSTRUCTIONS.match(
+			/A plain inference .*?improve efficiency"\)\./,
+		)?.[0];
+		expect(line).toBeDefined();
+		const rule13 =
+			WRITING_INSTRUCTIONS.split("\n").find((each) => each.startsWith("13.")) ??
+			"";
+		expect(rule13).toContain(line);
 	});
 });

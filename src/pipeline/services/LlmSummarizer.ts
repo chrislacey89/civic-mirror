@@ -76,6 +76,12 @@ Each source is labelled. DOCUMENTS is the official written record: agendas, minu
 `.trim();
 
 /**
+ * Where a fair inference ends and an opinion begins. The writer and the judge
+ * are both given this sentence, so the two prompts cannot drift apart.
+ */
+export const INFERENCE_RULE = `A plain inference a reporter would draw is fine: an approved repair keeps a building in use; a road the town must rebuild is badly worn. It fails when the draft states someone's judgment as fact without saying who made it ("the new layout is safer", when that was the engineer's view), or adds a benefit or purpose nobody raised ("to improve efficiency").`;
+
+/**
  * The writing prompt, for a second call that receives the ledger the service
  * settled from the ledger calls. It encodes docs/writing-rubric.md.
  */
@@ -101,7 +107,7 @@ The highlights and prose are what a resident reads. highlights[0] is printed as 
 10. Name council members, staff, applicants and presenters from organizations, as DOCUMENTS spells them, with their role on first mention. Never write the name of a resident who speaks at public comment, anywhere in highlights or prose, even though DOCUMENTS records it: write "a resident", "four residents" or "the owner of a Main Street business" instead. A business owner speaking about their own matter at public comment is a resident. Attribute a statement to a named person only when TRANSCRIPT itself names the speaker or DOCUMENTS records it; otherwise report what was said without a name.
 11. The prose never mentions the sources: not "the transcript", "the minutes", "the record states", "stated as", nor any garbled caption text. For a motion in LEDGER, the prose uses LEDGER's status, and LEDGER's figure where the two sources disagree, since LEDGER already settled which source governs it. ${LEDGER_FIGURE_RULE} For anything not in LEDGER, where DOCUMENTS and TRANSCRIPT disagree the prose uses the DOCUMENTS figure and says nothing about the disagreement; that is recorded elsewhere. Leave out a figure the record states only in garbled form and give its clearly stated parts instead; never add the parts up yourself.
 12. Write each figure once, as the record writes it, dropping only a trailing ".00" ($18,000 for "$18,000.00", but $212,400.50 stays as written). Give a vote count, or "unanimously", when the record gives it. Give a per-household or comparison figure only when the record itself states it. When a motion's amount is not stated, say so.
-13. No opinion, motive or loaded words ("controversial", "sparked", "finally", "sadly"). Attribution verbs are said, asked, told, voted, moved; never admitted, claimed, insisted, pointed out. Report what the record says, not what you think of it.
+13. No opinion, motive or loaded words ("controversial", "sparked", "finally", "sadly"). Attribution verbs are said, asked, told, voted, moved; never admitted, claimed, insisted, pointed out. ${INFERENCE_RULE} Report what the record says, not what you think of it.
 14. Before returning, check the prose against these and fix it if any fails: no paragraph runs past five sentences and no item the prose covers gets fewer than two, except a closing recognition or announcement; the first sentence does not restate highlights[0]; no resident who spoke at public comment is named; the words "additional appropriation", "entertained", "Accounts Payable", "convened", "the transcript" and "the minutes" do not appear; no sum appears that the record did not itself state.
 `.trim();
 
