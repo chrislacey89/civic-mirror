@@ -165,7 +165,14 @@ function FinalsiteScraperLive(
 	return Layer.succeed(FinalsiteScraper, {
 		scrapeListings: ({ pageUrl }) =>
 			Effect.gen(function* () {
-				const url = new URL(new URL(pageUrl).pathname, config.baseUrl).href;
+				const url = yield* Effect.try({
+					try: () => new URL(new URL(pageUrl).pathname, config.baseUrl).href,
+					catch: (error) =>
+						new NetworkError({
+							url: pageUrl,
+							message: error instanceof Error ? error.message : String(error),
+						}),
+				});
 				const html = yield* Effect.tryPromise({
 					try: async () => {
 						const response = await fetchFn(url);

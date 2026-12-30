@@ -302,6 +302,26 @@ describe("FinalsiteScraper", () => {
 			expect(error.message).toBe("Connection refused");
 		});
 
+		it("returns NetworkError when the page address cannot be read", async () => {
+			const program = Effect.gen(function* () {
+				const scraper = yield* FinalsiteScraper;
+				return yield* scraper.scrapeListings({
+					pageUrl: "www.rbbschools.net/school-board",
+				});
+			}).pipe(
+				Effect.provide(
+					FinalsiteScraperLive({
+						baseUrl: "https://www.rbbschools.net",
+						fetchFn: async () => new Response("", { status: 200 }),
+					}),
+				),
+			);
+
+			await expect(
+				Effect.runPromise(program.pipe(Effect.flip)),
+			).resolves.toMatchObject({ _tag: "NetworkError" });
+		});
+
 		it("downloads a document by UUID", async () => {
 			const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // %PDF
 			const mockFetch: typeof globalThis.fetch = async (url) => {
