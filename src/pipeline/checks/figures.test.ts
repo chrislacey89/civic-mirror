@@ -1211,3 +1211,28 @@ describe("LEDGER_FIGURE_RULE, the sentence the writer is given for A1", () => {
 		).toBe("pass");
 	});
 });
+
+describe("A1, a scale word after digits, however it is set", () => {
+	const a1 = (prose: string, source: string) =>
+		figuresCheck.run(draftOf(prose), contextOf([documents(source)])).A1;
+
+	it.each([
+		["5 Hundred thousand dollars", "$500,000", "$5"],
+		["5 Hundred Thousand dollars", "$500,000", "$500"],
+		["$5 Million", "$5,000,000", "$5"],
+		["$5-million", "$5,000,000", "$5"],
+		["5  hundred thousand dollars", "$500,000", "$5"],
+		["$5\nMILLION", "$5,000,000", "$5"],
+		["$1.2-million", "$1,200,000", "$1"],
+		["$1.2  Million", "$1,200,000", "$1"],
+	])("reads the whole of %j", (text, whole, part) => {
+		expect(a1(`It cost ${whole}.`, text)).toEqual({ outcome: "pass" });
+		expect(a1(`It cost ${part}.`, text)).toMatchObject({ outcome: "fail" });
+	});
+
+	it("does not join a number to a word in the next paragraph", () => {
+		expect(a1("The plan has 5 lots.", "Lots: 5\n\nThousand Oaks")).toEqual({
+			outcome: "pass",
+		});
+	});
+});

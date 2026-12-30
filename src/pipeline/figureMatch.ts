@@ -6,20 +6,28 @@ const SCALE_CENTS: Readonly<Record<string, bigint>> = {
 };
 
 /**
+ * What may stand between a number and the word after it: any spaces, one line
+ * break, and a hyphen or dash straight after the number ("$5-million"). A blank
+ * line ends the number.
+ */
+const GAP = String.raw`[-‐‑–]?[^\S\n]*(?:\n[^\S\n]*)?`;
+
+/**
  * A written dollar figure: whole dollars in groups of three digits, then
  * cents. The separator before the cents may be a period, a comma, or missing
  * after a comma group, as a caption writes "$244,21510". A number followed by
  * more digits ends where the cents or the group would stop. A dollar sign
  * directly before the number, with at most one space between, is noted.
- * "Hundred" and a scale word after the number multiply it ("$1.2 million",
- * "5 hundred thousand"), and a single decimal digit is read only before one
- * of them or a percent. Before a scale
- * word, exactly three digits after a period are decimals too ("$1.375
- * million"), since a million written with a period for a comma is not
- * written.
+ * "Hundred" and a scale word after the number, in any case, multiply it
+ * ("$1.2 million", "5 Hundred Thousand"), and a single decimal digit is read
+ * only before one of them or a percent. Before a scale word, exactly three
+ * digits after a period are decimals too ("$1.375 million"), since a million
+ * written with a period for a comma is not written.
  */
-const FIGURE_PATTERN =
-	/(?<dollarSign>\$ ?)?(?<dollars>\d+(?:[.,]\d{3})*)(?:[.,](?<cents>\d{2})|(?<=,\d{3})(?<runOn>\d{2})|\.(?<tenths>\d)(?=\s?(?:hundred|million|thousand|billion|percent|%)))?(?!\d)(?:\s?(?<hundred>hundred)\b)?(?:\s?(?<scale>million|thousand|billion)\b)?/g;
+const FIGURE_PATTERN = new RegExp(
+	String.raw`(?<dollarSign>\$ ?)?(?<dollars>\d+(?:[.,]\d{3})*)(?:[.,](?<cents>\d{2})|(?<=,\d{3})(?<runOn>\d{2})|\.(?<tenths>\d)(?=${GAP}(?:hundred|million|thousand|billion|percent|%)))?(?!\d)(?:${GAP}(?<hundred>hundred)\b)?(?:${GAP}(?<scale>million|thousand|billion)\b)?`,
+	"gi",
+);
 
 /** A number as a text writes it. */
 export type WrittenFigure = {
@@ -50,7 +58,8 @@ export type WrittenFigure = {
 export function figuresIn(text: string): WrittenFigure[] {
 	return [...text.matchAll(FIGURE_PATTERN)].map((match) => {
 		const groups = match.groups ?? {};
-		const scale = groups.scale === undefined ? 1n : SCALE_CENTS[groups.scale];
+		const scale =
+			groups.scale === undefined ? 1n : SCALE_CENTS[groups.scale.toLowerCase()];
 		const writtenCents = groups.cents ?? groups.runOn;
 		const fraction =
 			writtenCents ??
