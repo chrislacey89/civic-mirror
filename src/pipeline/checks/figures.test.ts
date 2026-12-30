@@ -304,6 +304,59 @@ describe("figuresCheck", () => {
 			});
 		});
 
+		describe("numbers the record spells out", () => {
+			it.each([
+				["a grant of twenty-one thousand dollars", "$21,000", "$1,000"],
+				["a grant of twenty one thousand dollars", "$21,000", "$1,000"],
+				["a grant of twenty-\none thousand dollars", "$21,000", "$1,000"],
+				["Twenty-One Thousand Dollars", "$21,000", "$1,000"],
+				["thirty-five hundred dollars", "$3,500", "$5"],
+				["two-hundred thousand dollars", "$200,000", "$2"],
+				["a hundred thousand dollars", "$100,000", "$100"],
+				["two hundred and five dollars", "$205", "$5"],
+				["one hundred twenty-five thousand dollars", "$125,000", "$5,000"],
+				[
+					"two million five hundred thousand dollars",
+					"$2,500,000",
+					"$2 million",
+				],
+				["two thousand, five hundred dollars", "$2,500", "$2,000"],
+				["ninety-nine dollars", "$99", "$9"],
+				["five thousand two million", "$2 million", "$5,002,000,000"],
+			])("reads the whole of %j", (text, whole, part) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["half a million dollars", "$1 million"],
+				["a quarter of a million dollars", "$1 million"],
+				["two point five million dollars", "$5 million"],
+				["two point five million dollars", "$2"],
+				["two and a half million dollars", "$2"],
+			])("reads no part of a fraction as the figure: %j", (text, part) => {
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it("does not add up numbers said one after another", () => {
+				const rollCall = transcript("one two three four five six one");
+				expect(a1("The council heard from 3 residents.", rollCall)).toEqual({
+					outcome: "pass",
+				});
+				expect(a1("It cost $6.", rollCall)).toEqual({ outcome: "pass" });
+				expect(a1("It cost $22.", rollCall)).toMatchObject({ outcome: "fail" });
+				expect(a1("It cost $123.", rollCall)).toMatchObject({
+					outcome: "fail",
+				});
+			});
+		});
+
 		it("does not look for a date in words in the record", () => {
 			expect(
 				a1(
