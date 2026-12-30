@@ -110,7 +110,7 @@ yield* scraper.scrapeListings(...).pipe(Effect.retry(config.networkSchedule));
 
 Tests pass `{ attempts: 0, baseDelayMs: 0 }` for both policies. `Schedule.recurs(0)` executes once with no retry, so the retry schedule is effectively a no-op and tests complete in milliseconds again.
 
-Disabling retries in every test leaves the retry *count* itself untested. Keep one test that passes `{ attempts: 2, baseDelayMs: 0 }` with an always-failing dependency and asserts exactly 3 calls — zero delay keeps it off the wall clock (`orchestrator.test.ts`, "retries a failing LLM call exactly `attempts` more times before giving up").
+Disabling retries in every test leaves the retry *count* itself untested. Keep one test that passes `{ attempts: 2, baseDelayMs: 0 }` with an always-failing dependency and asserts exactly 3 calls — zero delay keeps it off the wall clock (`orchestrator.test.ts`, "runs a failing check again as many times as the LLM retry policy allows"). Since #266 the orchestrator no longer retries `summarize`: `SummarizationService` retries each model call itself, and its tests inject `callRetry`.
 
 ## Prevention
 

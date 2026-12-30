@@ -133,9 +133,18 @@ const DEFAULT_SUMMARY_MODEL = "claude-opus-5-6";
  */
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
-/** The model summaries are written with. */
+/**
+ * The Claude model summaries are written with. Throws when SUMMARY_MODEL names
+ * another vendor's, before anything is scraped or asked.
+ */
 function summaryModelId(): string {
-	return readEnv("SUMMARY_MODEL") ?? DEFAULT_SUMMARY_MODEL;
+	const modelId = readEnv("SUMMARY_MODEL") ?? DEFAULT_SUMMARY_MODEL;
+	if (!modelId.startsWith("claude-")) {
+		throw new Error(
+			`SUMMARY_MODEL must be a claude-* model, but it is "${modelId}"`,
+		);
+	}
+	return modelId;
 }
 
 function readEnv(name: string): string | undefined {

@@ -1,5 +1,5 @@
-import { asSchema, generateText, Output } from "ai";
-import { z } from "zod";
+import { Option, Schema } from "effect";
+import { toCodecAnthropic } from "effect/ai/AnthropicStructuredOutput";
 import {
 	JUDGE_OWNS,
 	type Judge,
@@ -7,8 +7,8 @@ import {
 	judgeFingerprint,
 } from "#/pipeline/checks/judge.ts";
 import type { CheckReport } from "#/pipeline/checks/types.ts";
+import { askClaude, type ClaudeSettings } from "./askClaude.ts";
 import { buildWritingPrompt, INFERENCE_RULE } from "./LlmSummarizer.ts";
-import { textModel, warnedOfSwap } from "./textModel.ts";
 
 /**
  * The judge's system prompt, as it was calibrated. Changing a word of it
@@ -35,28 +35,29 @@ For each rule, first list the passages of the draft you examined that are closes
 export const JUDGE_MODEL_ID = "claude-sonnet-5-6";
 
 /**
- * The call settings the judge was calibrated with. Effort is set rather than
+ * The call settings the judge was calibrated with. Each is set rather than
  * left to the model's default, so a changed default cannot change the judge.
  */
-export const JUDGE_SETTINGS = { effort: "medium" } as const;
+export const JUDGE_SETTINGS = {
+	output_config: { effort: "medium" },
+	thinking: { type: "adaptive" },
+} as const satisfies ClaudeSettings;
 
-const verdictSchema = z.object({
-	examined: z
-		.array(z.string())
-		.describe(
+const verdictSchema = Schema.Struct({
+	examined: Schema.Array(Schema.String).annotate({
+		description:
 			"Passages of the draft nearest to failing this rule, each with what the sources say",
-		),
-	verdict: z.enum(["pass", "fail"]),
-	evidence: z
-		.string()
-		.describe(
+	}),
+	verdict: Schema.Literals(["pass", "fail"]),
+	evidence: Schema.String.annotate({
+		description:
 			"On fail, the failing words of the draft, quoted exactly; else empty",
-		),
-	reason: z.string(),
+	}),
+	reason: Schema.String,
 });
 
 /** Every id the judge owns is required, so a missing verdict fails the parse. */
-const judgeOutputSchema = z.object({
+const judgeOutputSchema = Schema.Struct({
 	A2: verdictSchema,
 	A4: verdictSchema,
 	A5: verdictSchema,
@@ -122,12 +123,12 @@ ${JUDGE_CLOSING}
  * with a pass or fail verdict for every check the judge owns.
  */
 export function reportOf(output: unknown): CheckReport | "unavailable" {
-	const parsed = judgeOutputSchema.safeParse(output);
-	if (!parsed.success) return "unavailable";
+	const parsed = Schema.decodeUnknownOption(judgeOutputSchema)(output);
+	if (Option.isNone(parsed)) return "unavailable";
 	return {
 		verdicts: Object.fromEntries(
 			JUDGE_OWNS.map((id) => {
-				const { verdict, evidence } = parsed.data[id];
+				const { verdict, evidence } = parsed.value[id];
 				return [
 					id,
 					verdict === "pass"
@@ -230,7 +231,7 @@ export function judgeFingerprintMaterial(): {
 		].join("\n\n"),
 		settings: {
 			...JUDGE_SETTINGS,
-			outputSchema: asSchema(judgeOutputSchema).jsonSchema,
+			outputSchema: toCodecAnthropic(judgeOutputSchema).jsonSchema,
 		},
 	};
 }
@@ -244,20 +245,17 @@ export function judgeFingerprintMaterial(): {
 export function createLlmJudge(config: { modelId: string }): Judge {
 	return {
 		fingerprint: llmJudgeFingerprint(config.modelId),
-		run: async (input) => {
-			const call = await generateText({
-				model: textModel(config.modelId),
-				system: JUDGE_INSTRUCTIONS,
-				providerOptions: { anthropic: JUDGE_SETTINGS },
-				prompt: buildJudgePrompt(input),
-				experimental_output: Output.object({ schema: judgeOutputSchema }),
-			});
-			const swapped = warnedOfSwap({
+		run: async (input, signal) => {
+			const answer = await askClaude({
 				role: "judge",
-				requested: config.modelId,
-				response: call.response,
+				modelId: config.modelId,
+				settings: JUDGE_SETTINGS,
+				system: JUDGE_INSTRUCTIONS,
+				prompt: buildJudgePrompt(input),
+				schema: judgeOutputSchema,
+				signal,
 			});
-			return swapped ? "unavailable" : reportOf(call.experimental_output);
+			return answer.swapped ? "unavailable" : reportOf(answer.value);
 		},
 	};
 }

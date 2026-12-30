@@ -30,7 +30,7 @@ A GitHub Actions workflow runs the pipeline every Sunday. Failures and zero-resu
 ## Stack
 
 - **App:** TanStack Start (React 19, SSR), Tailwind CSS, shadcn/ui, Recharts
-- **Pipeline:** Effect TS, Vercel AI SDK with Claude (summaries) and Gemini (video matching, Process Watch), unpdf (PDF text) and tesseract.js (OCR), YouTube transcripts
+- **Pipeline:** Effect TS, Claude through Effect's AI module (summaries), Gemini through the Vercel AI SDK (video matching, Process Watch), unpdf (PDF text) and tesseract.js (OCR), YouTube transcripts
 - **Data:** Drizzle ORM on Turso / libSQL (SQLite locally)
 - **Ops:** GitHub Actions (weekly ingest), Resend (alerts), Vercel (hosting)
 - **Quality:** Vitest, Biome, Lefthook pre-commit hooks

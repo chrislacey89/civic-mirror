@@ -1,5 +1,4 @@
-import { Context, Duration, Effect, Layer, Schedule } from "effect";
-import { z } from "zod";
+import { Context, Duration, Effect, Layer, Schedule, Schema } from "effect";
 import type { Judge } from "#/pipeline/checks/judge.ts";
 import { prePublish } from "#/pipeline/checks/prePublish.ts";
 import type {
@@ -74,7 +73,7 @@ function verifyAmounts<T extends FiscalDecisionCandidate>(
 }
 
 /**
- * Zod schema for the structured output the LLM must produce.
+ * Schema for the structured output the LLM must produce.
  *
  * Effect teaching note: Keeping the schema colocated with the service keeps
  * the "what the LLM returns" contract in one place. The orchestrator never
@@ -85,45 +84,44 @@ function verifyAmounts<T extends FiscalDecisionCandidate>(
  * expects, so the orchestrator can pipe summarizer output directly into the
  * storage call without additional transformation.
  */
-const fiscalDecisionSchema = z.object({
-	title: z.string(),
-	description: z.string(),
-	amount: z.number(),
-	originalAmount: z.string(),
-	budgetCategory: z.string().optional(),
-	status: z.enum(["approved", "denied", "tabled"]),
-	voteRecord: z
-		.object({
-			yea: z.number(),
-			nay: z.number(),
-			abstain: z.number(),
-		})
-		.optional(),
-	vendor: z.string().optional(),
-	fundingSource: z.string().optional(),
-	ordinanceNumber: z.string().optional(),
-	confidence: z.number().min(0).max(1),
-	isRecurring: z.boolean(),
+const fiscalDecisionSchema = Schema.Struct({
+	title: Schema.String,
+	description: Schema.String,
+	amount: Schema.Finite,
+	originalAmount: Schema.String,
+	budgetCategory: Schema.optionalKey(Schema.String),
+	status: Schema.Literals(["approved", "denied", "tabled"]),
+	voteRecord: Schema.optionalKey(
+		Schema.Struct({
+			yea: Schema.Finite,
+			nay: Schema.Finite,
+			abstain: Schema.Finite,
+		}),
+	),
+	vendor: Schema.optionalKey(Schema.String),
+	fundingSource: Schema.optionalKey(Schema.String),
+	ordinanceNumber: Schema.optionalKey(Schema.String),
+	confidence: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+	isRecurring: Schema.Boolean,
 });
 
-const budgetDiscussionSchema = z.object({
-	topic: z.string(),
-	estimatedAmount: z.number().optional(),
-	notes: z.string().optional(),
+const budgetDiscussionSchema = Schema.Struct({
+	topic: Schema.String,
+	estimatedAmount: Schema.optionalKey(Schema.Finite),
+	notes: Schema.optionalKey(Schema.String),
 });
 
-// Strings only: Gemini's structured output rejects numeric enums, and each
-// side is quoted as its source states it. `kind` is the model's reading of
-// what the two sources differ on; `droppedDisagreementKinds` acts on it and
+// Each side is quoted as its source states it. `kind` is the model's reading
+// of what the two sources differ on; `droppedDisagreementKinds` acts on it and
 // it is not stored.
-const sourceDisagreementSchema = z.object({
-	topic: z.string(),
-	documentsSay: z.string(),
-	transcriptSays: z.string(),
-	kind: z.enum(["amount", "vote", "date", "name", "other"]),
-}) satisfies z.ZodType<SourceDisagreement>;
+const sourceDisagreementSchema = Schema.Struct({
+	topic: Schema.String,
+	documentsSay: Schema.String,
+	transcriptSays: Schema.String,
+	kind: Schema.Literals(["amount", "vote", "date", "name", "other"]),
+});
 
-type ReportedDisagreement = z.infer<typeof sourceDisagreementSchema>;
+type ReportedDisagreement = typeof sourceDisagreementSchema.Type;
 
 /**
  * Captions garble names, so a name the transcript spells differently says
@@ -159,15 +157,16 @@ function keptDisagreements(
 		}));
 }
 
-const summarizationOutputSchema = z.object({
-	highlights: z.array(z.string()),
-	prose: z.string(),
-	fiscalDecisions: z.array(fiscalDecisionSchema),
-	budgetDiscussions: z.array(budgetDiscussionSchema),
-	sourceDisagreements: z.array(sourceDisagreementSchema),
+/** The arrays are mutable because storage and the checks take them so. */
+const summarizationOutputSchema = Schema.Struct({
+	highlights: Schema.mutable(Schema.Array(Schema.String)),
+	prose: Schema.String,
+	fiscalDecisions: Schema.mutable(Schema.Array(fiscalDecisionSchema)),
+	budgetDiscussions: Schema.mutable(Schema.Array(budgetDiscussionSchema)),
+	sourceDisagreements: Schema.mutable(Schema.Array(sourceDisagreementSchema)),
 });
 
-type SummarizationOutput = z.infer<typeof summarizationOutputSchema>;
+type SummarizationOutput = typeof summarizationOutputSchema.Type;
 
 type SummarizationInput = {
 	/** Every source to summarize together. Several may share a kind. */
@@ -392,28 +391,34 @@ class SummarizationService extends Context.Service<
 >()("SummarizationService") {}
 
 /**
- * Injectable generator function — this is the boundary between the Effect
- * world and the Vercel AI SDK world. In production, `createLlmSummarizer`
- * (or a Kimi equivalent) returns one of these. In tests, callers pass a stub
- * that returns a canned `SummarizationOutput`, skipping the real HTTP call.
- * The service keeps only its ledger; its highlights and prose are discarded.
+ * Injectable generator function: one model call that extracts the ledger. In
+ * production, `createLlmSummarizer` returns one of these. In tests, callers
+ * pass a stub that returns a canned `SummarizationOutput`, skipping the real
+ * HTTP call. The service keeps only its ledger; its highlights and prose are
+ * discarded. The call is aborted when `signal` fires.
  */
 type SummarizationGenerateFn = (
 	input: SummarizationInput,
+	signal?: AbortSignal,
 ) => Promise<SummarizationOutput>;
 
+/** What the writing call works from. */
+type WriteRequest = {
+	readonly input: SummarizationInput;
+	/** The ledger the service will return. */
+	readonly ledger: SummarizationOutput["fiscalDecisions"];
+	/** The last draft and what it got wrong, when the call is to revise it. */
+	readonly revision?: Revision | undefined;
+	/** Aborts the call when it fires. */
+	readonly signal?: AbortSignal | undefined;
+};
+
 /**
- * Injectable writer: the highlights and prose for a meeting, given its
- * sources and the ledger the service will return, with the call's finish
- * reason and token usage. Given `feedback`, it revises: the feedback names
- * what the last draft got wrong. In production, `createLlmWriter` returns
- * one of these.
+ * Injectable writer: one model call that returns a meeting's highlights and
+ * prose, with its finish reason and token usage. In production,
+ * `createLlmWriter` returns one of these.
  */
-type SummarizationWriteFn = (
-	input: SummarizationInput,
-	ledger: SummarizationOutput["fiscalDecisions"],
-	revision?: Revision,
-) => Promise<WrittenDraft>;
+type SummarizationWriteFn = (request: WriteRequest) => Promise<WrittenDraft>;
 
 type SummarizationServiceConfig = {
 	/** Model identifier recorded alongside each summary (e.g. "claude-opus-5-6"). */
@@ -430,42 +435,102 @@ type SummarizationServiceConfig = {
 	 * included. 1, the default, never revises.
 	 */
 	roundCap?: number;
-	/** How a failed revision call is retried before the loop ends with the best draft. */
-	revisionRetry?: Schedule.Schedule<unknown>;
+	/** How a failed model call is made again. Defaults to `CALL_RETRY`. */
+	callRetry?: Schedule.Schedule<unknown>;
 	/**
 	 * The model judge for the checks code cannot decide. Without one, only
 	 * code checks run.
 	 */
 	judge?: Judge;
-	/** How a judge call that throws or times out is retried before it counts as unavailable. */
-	judgeRetry?: Schedule.Schedule<unknown>;
 	/** How long one judge call may take. */
 	judgeTimeout?: Duration.Duration;
 };
 
-/** As the orchestrator retries a model call. */
-const REVISION_RETRY = Schedule.max([
-	Schedule.exponential(Duration.millis(1000)),
-	Schedule.recurs(2),
-]);
+/** The longest an API's own "retry after" is waited out, so a run cannot stall. */
+const LONGEST_RETRY_AFTER = Duration.minutes(1);
+
+/**
+ * When a failed model call is made again: after 2, 4 and 8 seconds, or after
+ * the time the API asked for when that is longer.
+ */
+const CALL_RETRY: Schedule.Schedule<unknown, unknown> = Schedule.exponential(
+	Duration.seconds(2),
+).pipe(
+	Schedule.upTo({ times: 3 }),
+	Schedule.setInputType<unknown>(),
+	Schedule.modifyDelay(({ input: error, duration }) =>
+		Effect.succeed(
+			error instanceof LlmError && error.retryAfter !== undefined
+				? Duration.max(
+						duration,
+						Duration.min(error.retryAfter, LONGEST_RETRY_AFTER),
+					)
+				: duration,
+		),
+	),
+);
 
 /** A judge call reads the whole meeting, so it may take minutes, but not forever. */
 const JUDGE_TIMEOUT = Duration.minutes(5);
 
 /**
- * `judge` with each call timed out and retried. A call that still fails
- * rejects, which the pre-publish check treats as the judge being unavailable.
+ * Makes one model call, and makes it again when it fails in a way another try
+ * could fix. This is the only retry a ledger, writing or judge call has: the
+ * client sends each request once and the orchestrator does not summarize a
+ * meeting again. So one ask makes at most four model calls, the first and
+ * three retries. A judge ask can therefore take four timeouts and the waits
+ * between them, about 20 minutes.
+ *
+ * Firing `signal`, or running past `timeout`, aborts the call in flight.
  */
-function retried(judge: Judge, config: SummarizationServiceConfig): Judge {
+function called<A>(
+	call: (signal: AbortSignal) => Promise<A>,
+	options: {
+		retry: Schedule.Schedule<unknown> | undefined;
+		timeout?: Duration.Duration;
+		signal: AbortSignal | undefined;
+	},
+): Promise<A> {
+	const once = Effect.tryPromise({ try: call, catch: (error) => error });
+	const timed =
+		options.timeout === undefined
+			? once
+			: once.pipe(Effect.timeout(options.timeout));
+	return Effect.runPromise(
+		timed.pipe(
+			Effect.retry({
+				schedule: options.retry ?? CALL_RETRY,
+				while: (error) =>
+					!(error instanceof LlmError && error.retryable === false),
+			}),
+		),
+		{ signal: options.signal },
+	);
+}
+
+/** `config` with each of its model calls made through `called`. */
+function withRetries(
+	config: SummarizationServiceConfig,
+): SummarizationServiceConfig {
+	const { generateFn, writeFn, judge, callRetry: retry } = config;
 	return {
-		fingerprint: judge.fingerprint,
-		run: (input) =>
-			Effect.runPromise(
-				Effect.tryPromise(() => judge.run(input)).pipe(
-					Effect.timeout(config.judgeTimeout ?? JUDGE_TIMEOUT),
-					Effect.retry(config.judgeRetry ?? REVISION_RETRY),
-				),
-			),
+		...config,
+		generateFn: (input, signal) =>
+			called((each) => generateFn(input, each), { retry, signal }),
+		writeFn: (request) =>
+			called((each) => writeFn({ ...request, signal: each }), {
+				retry,
+				signal: request.signal,
+			}),
+		judge: judge && {
+			fingerprint: judge.fingerprint,
+			run: (input, signal) =>
+				called((each) => judge.run(input, each), {
+					retry,
+					timeout: config.judgeTimeout ?? JUDGE_TIMEOUT,
+					signal,
+				}),
+		},
 	};
 }
 
@@ -473,7 +538,8 @@ function retried(judge: Judge, config: SummarizationServiceConfig): Judge {
  * Effect teaching note: This service follows the same dependency-injection
  * pattern as the other scrapers — an async function (`generateFn`) is passed
  * in via config, and the Effect layer wraps it in `Effect.tryPromise` so
- * thrown exceptions become typed `LlmError` values.
+ * thrown exceptions become typed `LlmError` values. Interrupting that effect
+ * fires the signal it hands to each call.
  *
  * After the LLM call returns, `verifyAmounts` runs as the second pass of the
  * two-pass extraction: any fiscal decision whose `originalAmount` string
@@ -482,12 +548,13 @@ function retried(judge: Judge, config: SummarizationServiceConfig): Judge {
  * spending references with new decisions).
  */
 function SummarizationServiceLive(
-	config: SummarizationServiceConfig,
+	callsOnce: SummarizationServiceConfig,
 ): Layer.Layer<SummarizationService> {
+	const config = withRetries(callsOnce);
 	return Layer.succeed(SummarizationService, {
 		summarize: (input) =>
 			Effect.tryPromise({
-				try: async () => {
+				try: async (signal) => {
 					const bothKinds =
 						hasSourceKind(input.sources, "documents") &&
 						hasSourceKind(input.sources, "transcript");
@@ -496,12 +563,15 @@ function SummarizationServiceLive(
 					// decision but cannot remove or alter one.
 					const documentDecisions = bothKinds
 						? (
-								await config.generateFn({
-									sources: input.sources.filter(
-										(source) => source.kind === "documents",
-									),
-									meetingContext: input.meetingContext,
-								})
+								await config.generateFn(
+									{
+										sources: input.sources.filter(
+											(source) => source.kind === "documents",
+										),
+										meetingContext: input.meetingContext,
+									},
+									signal,
+								)
 							).fiscalDecisions
 						: [];
 					// The documents govern a figure only when it can be found in them.
@@ -520,6 +590,7 @@ function SummarizationServiceLive(
 						bothKinds
 							? { ...input, recordedDecisions: read, unreadFigures: unread }
 							: input,
+						signal,
 					);
 
 					// An unread figure gives way to the one the transcript states for
@@ -566,7 +637,12 @@ function SummarizationServiceLive(
 					);
 					// The text is written from the ledger this summary returns, so
 					// the prose cannot carry a figure or an entry the ledger dropped.
-					const checked = await writeAndCheck(config, input, verified);
+					const checked = await writeAndCheck({
+						config,
+						input,
+						ledger: verified,
+						signal,
+					});
 					const highlights = [...checked.best.highlights];
 					const prose = checked.best.prose;
 					// A disagreement needs two kinds of source to disagree; one
@@ -594,21 +670,21 @@ function SummarizationServiceLive(
 						prePublish: checked,
 					};
 				},
-				catch: (error) =>
-					new LlmError({
-						model: config.model,
-						message: error instanceof Error ? error.message : String(error),
-					}),
+				catch: (error) => asLlmError(config.model, error),
 			}),
 		rewrite: (input, ledger) =>
 			Effect.tryPromise({
-				try: () => writeAndCheck(config, input, ledger),
-				catch: (error) =>
-					new LlmError({
-						model: config.model,
-						message: error instanceof Error ? error.message : String(error),
-					}),
+				try: (signal) => writeAndCheck({ config, input, ledger, signal }),
+				catch: (error) => asLlmError(config.model, error),
 			}),
+	});
+}
+
+function asLlmError(model: string, error: unknown): LlmError {
+	if (error instanceof LlmError) return error;
+	return new LlmError({
+		model,
+		message: error instanceof Error ? error.message : String(error),
 	});
 }
 
@@ -617,24 +693,28 @@ function SummarizationServiceLive(
  * check, revising up to the round cap. A revision rewrites only the text, so
  * nothing here calls the ledger generator.
  */
-async function writeAndCheck(
-	config: SummarizationServiceConfig,
-	input: SummarizeRequest,
-	ledger: SummarizationOutput["fiscalDecisions"],
-): Promise<PrePublishOutcome> {
-	const draft = await config.writeFn(input, ledger);
+async function writeAndCheck({
+	config,
+	input,
+	ledger,
+	signal,
+}: {
+	config: SummarizationServiceConfig;
+	input: SummarizeRequest;
+	ledger: SummarizationOutput["fiscalDecisions"];
+	signal: AbortSignal;
+}): Promise<PrePublishOutcome> {
+	const { judge } = config;
+	const draft = await config.writeFn({ input, ledger, signal });
 	const checked = await prePublish({
 		draft,
 		context: { input, ledger, officials: input.officials },
-		revise: (revision) =>
-			Effect.runPromise(
-				Effect.tryPromise(() => config.writeFn(input, ledger, revision)).pipe(
-					Effect.retry(config.revisionRetry ?? REVISION_RETRY),
-				),
-			),
+		revise: (revision) => config.writeFn({ input, ledger, revision, signal }),
 		cap: config.roundCap ?? 1,
-		judge:
-			config.judge === undefined ? undefined : retried(config.judge, config),
+		judge: judge && {
+			fingerprint: judge.fingerprint,
+			run: (judged) => judge.run(judged, signal),
+		},
 	});
 	// Warn-only: these rules are not yet checks, and a breach is a signal for
 	// prompt iteration, never a reason to change or reject the text.
@@ -650,6 +730,7 @@ async function writeAndCheck(
 }
 
 export {
+	CALL_RETRY,
 	SummarizationService,
 	SummarizationServiceLive,
 	figureIsIn,
@@ -667,4 +748,5 @@ export type {
 	SummarizationResult,
 	SummarizationServiceConfig,
 	SummarizationWriteFn,
+	WriteRequest,
 };

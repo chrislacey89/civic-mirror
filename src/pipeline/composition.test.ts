@@ -6,6 +6,7 @@ import {
 	buildProductionLayers,
 	parseSourcesFlag,
 	requireEnv,
+	summaryModelId,
 } from "#/pipeline/composition.ts";
 import { TranscriptionService } from "#/pipeline/services/TranscriptionService.ts";
 
@@ -191,5 +192,24 @@ describe("buildProductionLayers transcription", () => {
 			expect(result.captionsDisabled).toBeFalsy();
 			expect(execFileSync).not.toHaveBeenCalled();
 		});
+	});
+});
+
+describe("summaryModelId", () => {
+	it("is the Claude model SUMMARY_MODEL names", () => {
+		vi.stubEnv("SUMMARY_MODEL", "claude-sonnet-5-6");
+		expect(summaryModelId()).toBe("claude-sonnet-5-6");
+	});
+
+	it("is a Claude model when SUMMARY_MODEL is unset", () => {
+		vi.stubEnv("SUMMARY_MODEL", "");
+		expect(summaryModelId()).toMatch(/^claude-/);
+	});
+
+	it("refuses a model that is not Claude, naming it and the variable", () => {
+		vi.stubEnv("SUMMARY_MODEL", "gemini-3.5-flash");
+		expect(() => summaryModelId()).toThrow(
+			/SUMMARY_MODEL.*"gemini-3\.5-flash"/,
+		);
 	});
 });
