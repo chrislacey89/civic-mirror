@@ -575,6 +575,46 @@ describe("figuresCheck", () => {
 			});
 		});
 
+		it.each([
+			["half of $5 million", "$5 million"],
+			["Half of the $5 million", "$5 million"],
+			["half a $5 million bond", "$5 million"],
+			["half-of-$5,000", "$5,000"],
+			["a quarter of $5 million", "$5 million"],
+			["one third of $9,000", "$9,000"],
+			["two-thirds of the $9,000", "$9,000"],
+			["a tenth of $5,000", "$5,000"],
+			["$2 and a half million", "$2"],
+			["$2-and-a-half million", "$2"],
+			["$2 and one half million", "$2"],
+			["$2 and a quarter million", "$2"],
+			["$2 and three quarters million", "$2"],
+			["$5 million and a half", "$5 million"],
+		])("grounds nothing in a digit figure within a fraction: %j", (text, part) => {
+			expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+				outcome: "fail",
+			});
+		});
+
+		it.each([
+			["a grant of $2.5 million", "$2.5 million"],
+			["a grant of $5 million", "$5 million"],
+			["in the second half, $5 million", "$5 million"],
+			["the third $5,000 payment", "$5,000"],
+			["$5,000 and a new truck", "$5,000"],
+			["half of the fee, or $5,000", "$5,000"],
+		])("grounds a digit figure beside no fraction: %j", (text, whole) => {
+			expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+				outcome: "pass",
+			});
+		});
+
+		it("checks a draft figure that follows a fraction word (A1)", () => {
+			expect(
+				a1("It cost half of $7,000.", documents("a grant of $5,000")),
+			).toMatchObject({ outcome: "fail" });
+		});
+
 		it("does not look for a date in words in the record", () => {
 			expect(
 				a1(

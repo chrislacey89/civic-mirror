@@ -4,7 +4,7 @@ import {
 	type WrittenFigure,
 } from "#/pipeline/figureMatch.ts";
 import { sourceTextOfKind } from "#/pipeline/sources.ts";
-import { spelledValues } from "./spelledNumbers.ts";
+import { isPartOfFraction, spelledValues } from "./spelledNumbers.ts";
 import type { CheckContext, CodeCheck, Verdict, WriteUp } from "./types.ts";
 
 /** A pair of counts: "4-1", "5–0". */
@@ -202,12 +202,17 @@ function tallyFinding(
 
 /**
  * The value of every figure the sources write as a whole token, or spell
- * out.
+ * out. A written figure that is only part of a fraction gives none.
  */
 function sourceValues(ctx: CheckContext): Set<bigint> {
 	return new Set(
 		ctx.input.sources.flatMap((source) => [
-			...wholeFigures(source.text).map((figure) => figure.value),
+			...wholeFigures(source.text)
+				.filter(
+					({ index, text }) =>
+						!isPartOfFraction(source.text, index, index + text.length),
+				)
+				.map((figure) => figure.value),
 			...spelledValues(source.text),
 		]),
 	);
