@@ -322,7 +322,6 @@ describe("figuresCheck", () => {
 				],
 				["two thousand, five hundred dollars", "$2,500", "$2,000"],
 				["ninety-nine dollars", "$99", "$9"],
-				["five thousand two million", "$2 million", "$5,002,000,000"],
 			])("reads the whole of %j", (text, whole, part) => {
 				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
 					outcome: "pass",
@@ -493,6 +492,68 @@ describe("figuresCheck", () => {
 				});
 			});
 
+			it.each([
+				["zero", "$0"],
+				["one", "$1"],
+				["two", "$2"],
+				["three", "$3"],
+				["four", "$4"],
+				["five", "$5"],
+				["six", "$6"],
+				["seven", "$7"],
+				["eight", "$8"],
+				["nine", "$9"],
+				["ten", "$10"],
+				["eleven", "$11"],
+				["twelve", "$12"],
+				["thirteen", "$13"],
+				["fourteen", "$14"],
+				["fifteen", "$15"],
+				["sixteen", "$16"],
+				["seventeen", "$17"],
+				["eighteen", "$18"],
+				["nineteen", "$19"],
+				["twenty", "$20"],
+				["thirty", "$30"],
+				["forty", "$40"],
+				["fifty", "$50"],
+				["sixty", "$60"],
+				["seventy", "$70"],
+				["eighty", "$80"],
+				["ninety", "$90"],
+				["a hundred", "$100"],
+				["a thousand", "$1,000"],
+				["a million", "$1 million"],
+				["a billion", "$1 billion"],
+			])("reads the number word %j", (words, figure) => {
+				expect(a1(`It cost ${figure}.`, documents(`${words} dollars`))).toEqual(
+					{ outcome: "pass" },
+				);
+			});
+
+			it.each([
+				["two billion five hundred million dollars", "$2,500,000,000"],
+				["two million, five hundred thousand dollars", "$2,500,000"],
+				["twenty\u2010one thousand dollars", "$21,000"],
+				["twenty\u2011one thousand dollars", "$21,000"],
+				["twenty  one   thousand dollars", "$21,000"],
+				["one hundred five hundred dollars", "$500"],
+			])("reads the amount written as %j", (text, whole) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it.each([
+				["someone spoke", "$1"],
+				["they often met", "$10"],
+				["one hundred five hundred dollars", "$105"],
+			])("reads no such figure in %j", (text, figure) => {
+				expect(a1(`It cost ${figure}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
 			it("does not add up numbers said one after another", () => {
 				const rollCall = transcript("one two three four five six one");
 				expect(a1("The council heard from 3 residents.", rollCall)).toEqual({
@@ -501,6 +562,14 @@ describe("figuresCheck", () => {
 				expect(a1("It cost $6.", rollCall)).toEqual({ outcome: "pass" });
 				expect(a1("It cost $22.", rollCall)).toMatchObject({ outcome: "fail" });
 				expect(a1("It cost $123.", rollCall)).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it("does not add up two scales said smallest first", () => {
+				const source = documents("five thousand two million");
+				expect(a1("It cost $2 million.", source)).toEqual({ outcome: "pass" });
+				expect(a1("It cost $5,002,000,000.", source)).toMatchObject({
 					outcome: "fail",
 				});
 			});
