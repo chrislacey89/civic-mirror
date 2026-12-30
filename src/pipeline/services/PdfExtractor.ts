@@ -30,14 +30,19 @@ export type PdfExtractorDeps = {
 	ocrPdf: (bytes: ArrayBuffer) => Promise<string>;
 };
 
+/**
+ * The PDF's own text, laid out as `ocrPdf` lays out its text: a line break
+ * where the page breaks a line, and a blank line between pages. Readers find a
+ * section by its heading line, so the breaks are part of the text.
+ */
 async function extractTextLayer(bytes: ArrayBuffer): Promise<string> {
 	try {
 		// pdfjs (bundled in unpdf) transfers ownership of the underlying buffer,
 		// leaving the caller's ArrayBuffer detached. Copy so the OCR fallback can
 		// still read the same `bytes` when the text-layer path returns empty.
 		const pdf = await getDocumentProxy(new Uint8Array(bytes.slice(0)));
-		const result = await extractText(pdf, { mergePages: true });
-		return result.text;
+		const { text: pages } = await extractText(pdf, { mergePages: false });
+		return pages.join("\n\n").replace(/[^\S\n]+/g, " ");
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		throw new Error(`PDF text extraction failed: ${message}`);
