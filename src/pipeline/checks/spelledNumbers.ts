@@ -263,6 +263,16 @@ const HIGHER_ORDINALS: ReadonlySet<string> = new Set(
 	),
 );
 
+/** The words that say a number or a part of one. */
+export const NUMBER_WORDS: readonly string[] = [
+	...ONES.keys(),
+	...TEENS.keys(),
+	...TENS.keys(),
+	...SCALES.keys(),
+	"hundred",
+	"oh",
+];
+
 const JOINERS: ReadonlySet<string> = new Set(", and or to of an oh".split(" "));
 
 /** A space, a line break, or a hyphen or dash that may end a line. */
