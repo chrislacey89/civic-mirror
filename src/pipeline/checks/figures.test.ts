@@ -399,6 +399,32 @@ describe("figuresCheck", () => {
 				});
 			});
 
+			it.each([
+				["At this point five residents spoke", "5"],
+				["At this point five million dollars has been spent", "$5 million"],
+				["At that point two members left", "2"],
+				["At this point twenty-five thousand dollars", "$25,000"],
+				["They split it in half two members to a side", "2"],
+				["In half two members voted", "2"],
+			])("reads the number after an everyday phrase: %j", (text, whole) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it.each([
+				["point five million dollars", "$5 million"],
+				["in half a million dollar steps", "$1 million"],
+				["in half-a-million dollar steps", "$1 million"],
+				["paid in half million dollar steps", "$1 million"],
+				["At this point two point five million dollars", "$5 million"],
+				["At this point half a million dollars", "$1 million"],
+			])("still drops a fraction or a decimal said like one: %j", (text, part) => {
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
 			it("does not add up numbers said one after another", () => {
 				const rollCall = transcript("one two three four five six one");
 				expect(a1("The council heard from 3 residents.", rollCall)).toEqual({

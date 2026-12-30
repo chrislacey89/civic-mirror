@@ -2,7 +2,8 @@
  * The values of the numbers `text` spells out, in cents: "five", "a million",
  * "twenty-one thousand". Each is read whole, so "twenty-one thousand" gives
  * no 20 and no 1,000. Numbers said one after another ("one two three") stay
- * apart. A lone "a" is no number, and nothing is read from a fraction or a
+ * apart. A lone "a" is no number. "This point" and "in half" are set aside as
+ * everyday phrases, and nothing else is read from a fraction or a
  * decimal ("half-a-million", "two and a half", "two point five million"): the
  * whole run of words that states one is dropped before any number is read.
  * Nothing is read either from an amount that opens on "hundred" or a scale
@@ -10,6 +11,7 @@
  */
 export function spelledValues(text: string): bigint[] {
 	const readable = text
+		.replace(EVERYDAY_PHRASE, "|")
 		.replace(NUMBER_WORDS, (run) => (FRACTION.test(run) ? "|" : run))
 		.replace(HEADLESS_AMOUNT, "|");
 	return [...readable.matchAll(SPELLED_NUMBER)].map(
@@ -103,6 +105,16 @@ const GAP = String.raw`(?:\s+|[-‐‑]\s*)`;
 /** What a number can be a part of: "a third", "two tenths", "a quarter of". */
 const PART =
 	"(?:quarter|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|sixteenth|twentieth|hundredth|thousandth)";
+
+/**
+ * "Point" or "half" where it is part of no number: "at this point five
+ * residents spoke", "split in half two ways". A bare "point five million" is
+ * still a decimal, and "in half a million" or "in half-a-million" still a half.
+ */
+const EVERYDAY_PHRASE = new RegExp(
+	String.raw`\b(?:(?:this|that|which|some|any)\s+point|in\s+half(?!${GAP}(?:an?|of|hundred|${[...SCALES.keys()].join("|")})\b))\b`,
+	"gi",
+);
 
 /**
  * A run of words that can state one amount, taken as far as it goes: number
