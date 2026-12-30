@@ -609,6 +609,32 @@ describe("figuresCheck", () => {
 			});
 		});
 
+		it.each([
+			["5 hundred thousand dollars", "$5"],
+			["$3 hundred thousand", "$3"],
+			["$3 hundred thousand", "$3,000"],
+			["$1.5 hundred thousand", "$1"],
+			["$4 hundred", "$4"],
+		])("grounds no digits read alone before hundred: %j", (text, part) => {
+			expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+				outcome: "fail",
+			});
+		});
+
+		it.each([
+			["5 hundred thousand dollars", "$500,000"],
+			["$3 hundred thousand", "$3 hundred thousand"],
+			["$1.5 hundred thousand", "$150,000"],
+			["$4 hundred", "$400"],
+			["a fee of $5", "$5"],
+			["5 thousand dollars", "$5,000"],
+			["a grant of $5 million", "$5 million"],
+		])("reads digits before hundred with it: %j", (text, whole) => {
+			expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+				outcome: "pass",
+			});
+		});
+
 		it("checks a draft figure that follows a fraction word (A1)", () => {
 			expect(
 				a1("It cost half of $7,000.", documents("a grant of $5,000")),

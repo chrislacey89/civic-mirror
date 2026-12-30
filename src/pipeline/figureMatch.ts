@@ -10,15 +10,16 @@ const SCALE_CENTS: Readonly<Record<string, bigint>> = {
  * cents. The separator before the cents may be a period, a comma, or missing
  * after a comma group, as a caption writes "$244,21510". A number followed by
  * more digits ends where the cents or the group would stop. A dollar sign
- * directly before the number, with at most one space between, is noted. A
- * scale word after the number multiplies it ("$1.2 million"), and a single
- * decimal digit is read only before a scale word or a percent. Before a scale
+ * directly before the number, with at most one space between, is noted.
+ * "Hundred" and a scale word after the number multiply it ("$1.2 million",
+ * "5 hundred thousand"), and a single decimal digit is read only before one
+ * of them or a percent. Before a scale
  * word, exactly three digits after a period are decimals too ("$1.375
  * million"), since a million written with a period for a comma is not
  * written.
  */
 const FIGURE_PATTERN =
-	/(?<dollarSign>\$ ?)?(?<dollars>\d+(?:[.,]\d{3})*)(?:[.,](?<cents>\d{2})|(?<=,\d{3})(?<runOn>\d{2})|\.(?<tenths>\d)(?=\s?(?:million|thousand|billion|percent|%)))?(?!\d)(?:\s?(?<scale>million|thousand|billion)\b)?/g;
+	/(?<dollarSign>\$ ?)?(?<dollars>\d+(?:[.,]\d{3})*)(?:[.,](?<cents>\d{2})|(?<=,\d{3})(?<runOn>\d{2})|\.(?<tenths>\d)(?=\s?(?:hundred|million|thousand|billion|percent|%)))?(?!\d)(?:\s?(?<hundred>hundred)\b)?(?:\s?(?<scale>million|thousand|billion)\b)?/g;
 
 /** A number as a text writes it. */
 export type WrittenFigure = {
@@ -56,26 +57,28 @@ export function figuresIn(text: string): WrittenFigure[] {
 			(groups.tenths === undefined ? "00" : `${groups.tenths}0`);
 		const thousandths =
 			groups.scale !== undefined && /^\d+\.\d{3}$/.test(groups.dollars ?? "");
+		const hundreds = groups.hundred === undefined ? 1n : 100n;
 		const units =
-			BigInt((groups.dollars ?? "").replace(/\D/g, "") || "0") * 100n +
-			BigInt(fraction);
+			(BigInt((groups.dollars ?? "").replace(/\D/g, "") || "0") * 100n +
+				BigInt(fraction)) *
+			hundreds;
 		const value = thousandths
 			? (units * scale) / 1000n / 100n
 			: groups.scale === undefined
 				? units
 				: (units * scale) / 100n;
 		const step =
-			writtenCents !== undefined
+			(writtenCents !== undefined
 				? 1n
 				: groups.tenths !== undefined
 					? 10n
-					: 100n;
+					: 100n) * hundreds;
 		return {
 			dollars: (value / 100n).toString(),
 			cents: (value % 100n).toString().padStart(2, "0"),
 			value,
 			precision: thousandths
-				? scale / 1000n
+				? (scale * hundreds) / 1000n
 				: groups.scale === undefined
 					? step
 					: (step * scale) / 100n,
