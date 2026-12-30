@@ -775,6 +775,47 @@ describe("figuresCheck", () => {
 		});
 
 		it.each([
+			"half of the five million dollars",
+			"A third of the five million dollars",
+			"half the five million dollars",
+			"two-thirds of the five million dollars",
+			...[
+				"about",
+				"almost",
+				"approximately",
+				"around",
+				"nearly",
+				"roughly",
+				"that",
+				"this",
+				"its",
+				"our",
+				"their",
+			].flatMap((word) => [
+				`half of ${word} $5 million`,
+				`half of ${word} five million dollars`,
+			]),
+			"a quarter of roughly the $5 million",
+			"a quarter of about a five million dollar bond",
+		])("grounds no amount a fraction takes part of: %j", (text) => {
+			expect(a1("It cost $5 million.", documents(text))).toMatchObject({
+				outcome: "fail",
+			});
+		});
+
+		it.each([
+			"the third five million dollar payment",
+			"in the second half we spent five million dollars",
+			"half of the fee, or five million dollars",
+			"half of the fee was five million dollars",
+			"an hour and a half about five million dollars",
+		])("grounds a spelled amount no fraction takes part of: %j", (text) => {
+			expect(a1("It cost $5 million.", documents(text))).toEqual({
+				outcome: "pass",
+			});
+		});
+
+		it.each([
 			["5 hundred thousand dollars", "$5"],
 			["$3 hundred thousand", "$3"],
 			["$3 hundred thousand", "$3,000"],

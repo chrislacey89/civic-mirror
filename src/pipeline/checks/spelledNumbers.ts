@@ -13,10 +13,7 @@ export function spelledValues(text: string): bigint[] {
 	return text
 		.replace(EVERYDAY_PHRASE, "|")
 		.split(/\n\s*\n/)
-		.flatMap((paragraph) => [...paragraph.matchAll(NUMBER_RUN)])
-		.flatMap((match) =>
-			match.groups?.digits === undefined ? valuesOfRun(match[0]) : [],
-		)
+		.flatMap(valuesOfParagraph)
 		.map((value) => value * 100n);
 }
 
@@ -29,7 +26,23 @@ export function isPartOfFraction(around: {
 	before: string;
 	after: string;
 }): boolean {
-	return FRACTION_OF.test(around.before) || AND_FRACTION.test(around.after);
+	return (
+		FRACTION_OF.test(around.before.slice(-FRACTION_REACH)) ||
+		AND_FRACTION.test(around.after)
+	);
+}
+
+/** The values of a paragraph's runs, leaving out a run a fraction takes part of. */
+function valuesOfParagraph(paragraph: string): bigint[] {
+	return [...paragraph.matchAll(NUMBER_RUN)].flatMap((match) => {
+		const isPart = isPartOfFraction({
+			before: paragraph.slice(0, match.index),
+			after: paragraph.slice(match.index + match[0].length),
+		});
+		return isPart || match.groups?.digits !== undefined
+			? []
+			: valuesOfRun(match[0]);
+	});
 }
 
 /** A number read from the words of a run, ending before the word at `end`. */
@@ -291,9 +304,19 @@ const FRACTION = new RegExp(
 	"i",
 );
 
-/** A fraction of what follows it: "half of the", "a quarter of", "half a". */
+/** The words that can stand between "of" and the amount a fraction is of. */
+const BEFORE_AMOUNT =
+	"an?|the|about|almost|approximately|around|nearly|roughly|that|this|its|our|their";
+
+/** How far before an amount its fraction is looked for, in characters. */
+const FRACTION_REACH = 100;
+
+/**
+ * A fraction of what follows it: "half of the", "a quarter of", "half a",
+ * "half of about our".
+ */
 const FRACTION_OF = new RegExp(
-	String.raw`\b(?:half|halves|${PART}s|(?:an?|one)${GAP}${PART}|${PART}(?=${GAP}of\b))(?:${GAP}(?:of|an?|the)\b)*(?:${GAP})?$`,
+	String.raw`\b(?:half|halves|${PART}s|(?:an?|one)${GAP}${PART}|${PART}(?=${GAP}of\b))(?:${GAP}(?:an?|the)\b)*(?:${GAP}of\b(?:${GAP}(?:${BEFORE_AMOUNT})\b)*)?(?:${GAP})?$`,
 	"i",
 );
 
