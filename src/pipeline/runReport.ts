@@ -5,7 +5,7 @@ import {
 } from "#/pipeline/orchestrator.ts";
 
 type RanBody = Extract<BodyReport, { outcome: "ran" }>;
-type StaleBody = RanBody & { content: { kind: "current" | "stale" } };
+type StaleBody = RanBody & { content: { kind: "stale" } };
 
 /**
  * Why a run should be reported as failed, or null when it should not. A stale
