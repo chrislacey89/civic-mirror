@@ -15,7 +15,7 @@ import {
 	type LlmError,
 	type MeetingMatchError,
 	type NetworkError,
-	type ParseError,
+	ParseError,
 	TranscriptionError,
 } from "#/pipeline/errors.ts";
 import { officialsFor } from "#/pipeline/officials/index.ts";
@@ -80,24 +80,61 @@ const CAPTIONS_GRACE_DAYS = 7;
  */
 const NEAR_DATE_WINDOW_DAYS = 2;
 
-function detectZeroResultsAnomaly(input: {
-	body: BodyConfig;
-	lastMeetingDate: string | null;
-	now: Date;
-}): Effect.Effect<void, never, AlertService> {
-	if (!input.lastMeetingDate) return Effect.void;
-	const lastMs = new Date(input.lastMeetingDate).getTime();
-	const daysSince = Math.floor((input.now.getTime() - lastMs) / MS_PER_DAY);
-	if (daysSince <= ZERO_RESULTS_THRESHOLD_DAYS) return Effect.void;
+/** How recent a body's newest stored meeting is. */
+type ContentAge =
+	| { kind: "current" | "stale"; newestMeeting: string; daysAgo: number }
+	/** The body has no meeting on the site. */
+	| { kind: "never" }
+	/** Storage could not say. */
+	| { kind: "unknown" };
 
-	const formatted = formatZeroResultsAlert({
-		bodyName: input.body.name,
-		daysSinceLastContent: daysSince,
-	});
+function contentAge(newestMeeting: string | null, now: Date): ContentAge {
+	if (newestMeeting === null) return { kind: "never" };
+	const daysAgo = Math.floor(
+		(now.getTime() - new Date(newestMeeting).getTime()) / MS_PER_DAY,
+	);
+	return {
+		kind: daysAgo > ZERO_RESULTS_THRESHOLD_DAYS ? "stale" : "current",
+		newestMeeting,
+		daysAgo,
+	};
+}
+
+/**
+ * Reads how old a body's newest meeting is, and alerts when it is stale. A
+ * read that fails is alerted too and comes back as `unknown`, since it hides
+ * whether the body is stale.
+ */
+function checkContentAge(
+	body: BodyConfig,
+	now: Date,
+): Effect.Effect<ContentAge, never, StorageService | AlertService> {
 	return Effect.gen(function* () {
-		const alert = yield* AlertService;
-		yield* alert.sendAlert(formatted).pipe(Effect.catch(() => Effect.void));
-	});
+		const storage = yield* StorageService;
+		const age = contentAge(
+			yield* storage.getMostRecentMeetingDate(body.slug),
+			now,
+		);
+		if (age.kind === "stale") {
+			const alert = yield* AlertService;
+			yield* alert
+				.sendAlert(
+					formatZeroResultsAlert({
+						bodyName: body.name,
+						newestMeeting: age.newestMeeting,
+						daysAgo: age.daysAgo,
+					}),
+				)
+				.pipe(Effect.catch(() => Effect.void));
+		}
+		return age;
+	}).pipe(
+		Effect.catch((error) =>
+			alertAndRecover(body, "staleness check", error, "item").pipe(
+				Effect.as({ kind: "unknown" as const }),
+			),
+		),
+	);
 }
 
 /**
@@ -216,6 +253,11 @@ type BodyConfig = {
 	 * term local to one body is not glossed in another's report.
 	 */
 	glossary?: readonly string[];
+	/**
+	 * Why the body is left out of runs on purpose. A paused body is not
+	 * requested or checked for staleness, and every run reports this reason.
+	 */
+	paused?: string;
 };
 
 /** The source paths a run can be limited to. */
@@ -274,6 +316,19 @@ type PipelineResult = {
 	errors: number;
 };
 
+/** What a run did for one body. */
+type BodyReport = { slug: string; name: string } & (
+	| (PipelineResult & {
+			outcome: "ran";
+			/** Measured after the import, so it counts what this run stored. */
+			content: ContentAge;
+	  })
+	| { outcome: "paused"; reason: string }
+);
+
+/** A whole run: the totals, and one report per body in the order they ran. */
+type RunResult = PipelineResult & { bodies: BodyReport[] };
+
 /**
  * One item's result. `requested: false` marks an item settled without a
  * request to its source, which the per-item delay has no reason to pace.
@@ -300,7 +355,7 @@ const SETTLED_WITHOUT_REQUEST: ItemResult = {
 function runPipeline(
 	input: RunPipelineInput,
 ): Effect.Effect<
-	PipelineResult,
+	RunResult,
 	never,
 	| EgovScraper
 	| FinalsiteScraper
@@ -326,14 +381,21 @@ function runPipeline(
 	return Effect.gen(function* () {
 		let processed = 0;
 		let errors = 0;
+		const bodies: BodyReport[] = [];
 
 		for (const body of input.bodies) {
-			const bodyResult = yield* runPipelineForBody(body, config);
-			processed += bodyResult.processed;
-			errors += bodyResult.errors;
+			const { slug, name, paused } = body;
+			if (paused !== undefined) {
+				bodies.push({ slug, name, outcome: "paused", reason: paused });
+				continue;
+			}
+			const { content, ...counts } = yield* runPipelineForBody(body, config);
+			processed += counts.processed;
+			errors += counts.errors;
+			bodies.push({ slug, name, outcome: "ran", ...counts, content });
 		}
 
-		return { processed, errors };
+		return { processed, errors, bodies };
 	});
 }
 
@@ -341,7 +403,7 @@ function runPipelineForBody(
 	body: BodyConfig,
 	config: ResolvedConfig,
 ): Effect.Effect<
-	PipelineResult,
+	PipelineResult & { content: ContentAge },
 	never,
 	| EgovScraper
 	| FinalsiteScraper
@@ -354,19 +416,6 @@ function runPipelineForBody(
 	| MeetingMatchService
 > {
 	return Effect.gen(function* () {
-		// Zero-results anomaly check: alert if this body hasn't had fresh content
-		// in more than 30 days, *before* we run the pipeline that might confirm
-		// the gap. Silently skips on DatabaseError so the run continues regardless.
-		const storage = yield* StorageService;
-		const lastMeetingDate = yield* storage
-			.getMostRecentMeetingDate(body.slug)
-			.pipe(Effect.catch(() => Effect.succeed(null)));
-		yield* detectZeroResultsAnomaly({
-			body,
-			lastMeetingDate,
-			now: config.now,
-		});
-
 		let processed = 0;
 		let errors = 0;
 
@@ -388,7 +437,10 @@ function runPipelineForBody(
 			errors += youtubeResult.errors;
 		}
 
-		return { processed, errors };
+		const content = yield* checkContentAge(body, config.now);
+		if (content.kind === "unknown") errors += 1;
+
+		return { processed, errors, content };
 	});
 }
 
@@ -408,6 +460,10 @@ function runPipelineForBody(
  * scraper-specific error unions (e.g. NetworkError | ParseError) without
  * casting — the structural overlap with TaggedPipelineError is what matters
  * for the alertAndRecover call.
+ *
+ * A listing with no rows at all is a failure too. Every configured source
+ * keeps its past meetings listed, so an empty one means the scraper is
+ * reading the wrong page or can no longer read the right one.
  */
 function fetchListingsOrAlert<T, E extends TaggedPipelineError>(
 	body: BodyConfig,
@@ -418,6 +474,15 @@ function fetchListingsOrAlert<T, E extends TaggedPipelineError>(
 	AlertService
 > {
 	return fetchEffect.pipe(
+		Effect.filterOrFail(
+			(listings) => listings.length > 0,
+			() =>
+				new ParseError({
+					source: body.slug,
+					message:
+						"The listing page answered but has no rows this scraper can read. The page may have moved or changed.",
+				}),
+		),
 		Effect.map((listings) => ({ ok: true as const, listings })),
 		Effect.catch((error) =>
 			alertAndRecover(body, "scrape", error, "body").pipe(
@@ -2133,6 +2198,8 @@ export {
 	videoUrl,
 };
 export type {
+	BodyReport,
+	RunResult,
 	BodyConfig,
 	PipelineSource,
 	RunPipelineInput,

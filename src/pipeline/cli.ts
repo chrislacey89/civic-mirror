@@ -248,7 +248,7 @@ const listBodiesCommand = Command.make("list-bodies", {}, () =>
 			if (body.finalsiteUrl) sources.push(`finalsite`);
 			if (body.youtubePlaylistId) sources.push(`youtube`);
 			yield* Console.log(
-				`  ${body.slug.padEnd(40)} ${body.name} [${sources.join(", ")}]`,
+				`  ${body.slug.padEnd(40)} ${body.name} [${sources.join(", ")}]${body.paused ? ` — paused: ${body.paused}` : ""}`,
 			);
 		}
 	}),

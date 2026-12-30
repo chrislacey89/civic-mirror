@@ -121,6 +121,10 @@ const DEFAULT_BODIES: BodyConfig[] = [
 		slug: "rbb-school-board",
 		name: "Richland-Bean Blossom School Board",
 		finalsiteUrl: "https://www.rbbschools.net/school-board",
+		// Before removing this: the page lists over 150 meetings with documents,
+		// and the first run would write a paid summary for each new one (#255).
+		paused:
+			"The district's site answers automated requests with a bot challenge (HTTP 403), so its documents can't be read.",
 	},
 ];
 
