@@ -7,12 +7,19 @@
  * decimal ("half-a-million", "two and a half", "two point five million"): the
  * whole run of words that states one is dropped before any number is read.
  * Nothing is read either from an amount that opens on "hundred" or a scale
- * ("another hundred and fifty thousand"), whose size is not said.
+ * ("another hundred and fifty thousand"), whose size is not said, or from
+ * one clipped to a digit after "million" or "billion" ("a million two"),
+ * which can mean 1.2 million.
+ *
+ * After its last scale a number goes on only with hundreds, so "five
+ * thousand and two members" gives 5,000 and 2.
  */
 export function spelledValues(text: string): bigint[] {
 	const readable = text
 		.replace(EVERYDAY_PHRASE, "|")
-		.replace(NUMBER_WORDS, (run) => (FRACTION.test(run) ? "|" : run))
+		.replace(NUMBER_WORDS, (run) =>
+			FRACTION.test(run) || CLIPPED.test(run) ? "|" : run,
+		)
 		.replace(HEADLESS_AMOUNT, "|");
 	return [...readable.matchAll(SPELLED_NUMBER)].map(
 		([number]) => numberIn(number) * 100n,
@@ -132,6 +139,12 @@ const FRACTION = new RegExp(
 	"i",
 );
 
+/** A lone digit straight after "million" or "billion", with nothing after. */
+const CLIPPED = new RegExp(
+	String.raw`\b(?:million|billion)${GAP}(?:${[...ONES.keys()].join("|")})\b(?!${GAP}(?:hundred|${[...SCALES.keys()].join("|")})\b)`,
+	"i",
+);
+
 /**
  * "hundred" or a scale with no number before it, and every number word after
  * it, commas included, since all of them belong to the one amount.
@@ -185,7 +198,7 @@ function spelledNumberPattern(): RegExp {
 			.slice(index + 1)
 			.map((scale) => String.raw`(?:,?${and}${group}${GAP}${scale}\b)?`)
 			.join("");
-		return String.raw`(?:${group}|a\b)${GAP}${largest}\b${smaller}(?:,?${and}${group})?`;
+		return String.raw`(?:${group}|a\b)${GAP}${largest}\b${smaller}(?:,?${and}${hundreds})?`;
 	});
 	const goesOn = String.raw`${GAP}(?:hundred|${scales.join("|")})\b`;
 	return new RegExp(

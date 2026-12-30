@@ -425,6 +425,43 @@ describe("figuresCheck", () => {
 				});
 			});
 
+			it.each([
+				["Five thousand and two members", "$5,000", "$5,002"],
+				["Five thousand, two members", "2", "$5,002"],
+				["Ten thousand and twenty members", "$10,000", "$10,020"],
+				["Ten thousand and twenty members", "20", "$10,020"],
+				["two million, five members", "$2 million", "$2,000,005"],
+			])("does not add a small number to a scale: %j", (text, whole, sum) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+				expect(a1(`It cost ${sum}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["A million two dollars", "$1 million"],
+				["A million two dollars", "$1,000,002"],
+				["Two million five dollars", "$2 million"],
+				["a billion three dollars", "$1 billion"],
+			])("reads no figure from a clipped amount: %j", (text, part) => {
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["two million five hundred dollars", "$2,000,500"],
+				["two thousand and five hundred dollars", "$2,500"],
+				["a million two hundred thousand dollars", "$1,200,000"],
+				["five thousand two million", "$2 million"],
+			])("keeps a later hundred or scale: %j", (text, whole) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
 			it("does not add up numbers said one after another", () => {
 				const rollCall = transcript("one two three four five six one");
 				expect(a1("The council heard from 3 residents.", rollCall)).toEqual({
