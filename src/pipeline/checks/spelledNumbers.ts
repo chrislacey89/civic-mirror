@@ -8,6 +8,7 @@
  * whole run of words that states one is dropped before any number is read.
  * Nothing is read either from an amount that opens on "hundred" or a scale
  * ("another hundred and fifty thousand"), whose size is not said, or from
+ * the words "or" joins to one ("another hundred or fifty thousand"), or from
  * one clipped to a digit after "million" or "billion" ("a million two"),
  * which can mean 1.2 million, or from an ordinal ("thirty-first", "a hundred
  * and twentieth"), which counts nothing.
@@ -192,7 +193,9 @@ const CLIPPED = new RegExp(
 
 /**
  * "hundred" or a scale with no number before it, and every number word after
- * it, commas included, since all of them belong to the one amount.
+ * it, commas included, since all of them belong to the one amount. So do the
+ * number words on either side of an "or" that joins them to it: in "fifty or
+ * hundred thousand" the fifty shares the thousand.
  */
 const HEADLESS_AMOUNT = headlessAmountPattern();
 
@@ -209,8 +212,10 @@ function ordinalPattern(): RegExp {
 function headlessAmountPattern(): RegExp {
 	const scale = `(?:hundred|${[...SCALES.keys()].join("|")})`;
 	const before = `(?:${[...SMALL_NUMBERS.keys()].join("|")}|${scale})`;
+	const word = numberWord();
+	const or = `,?${GAP}or`;
 	return new RegExp(
-		String.raw`(?<!\b${before}${GAP})\b${scale}\b(?:,?${GAP}${numberWord()})*`,
+		String.raw`(?:\b(?:${word},?${GAP})+or,?${GAP})?(?<!\b${before}${GAP})\b${scale}\b(?:(?:${or}\b)?,?${GAP}${word})*`,
 		"gi",
 	);
 }

@@ -389,6 +389,29 @@ describe("figuresCheck", () => {
 			});
 
 			it.each([
+				["another hundred or fifty thousand dollars", "$50,000"],
+				["another hundred, or fifty thousand dollars", "$50,000"],
+				["another thousand or two members", "$2"],
+				["another hundred or five or six thousand dollars", "$6,000"],
+				["fifty or hundred thousand dollars", "$50"],
+				["twenty-five, or thousand dollar, fines", "$25"],
+			])('reads no part of an amount joined by "or" to a bare one: %j', (text, part) => {
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["five or six members", "$5"],
+				["five or six members", "$6"],
+				["a hundred or fifty thousand dollars", "$50,000"],
+			])('reads both sides of "or" between whole amounts: %j', (text, whole) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it.each([
 				["another hundred, and then five thousand dollars", "$5,000"],
 				["hundreds of residents and five thousand dollars", "$5,000"],
 				["a couple hundred. Five thousand dollars", "$5,000"],
