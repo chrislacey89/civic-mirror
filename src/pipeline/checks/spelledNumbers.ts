@@ -6,7 +6,7 @@
  * be well formed from its first word to its last, so "twenty-one thousand"
  * gives no 20 and no 1,000, and a run whose size the words leave unclear
  * ("another hundred and fifty thousand", "half a million", "one fifty
- * thousand") gives nothing. A wrong value would let a wrong figure pass; a
+ * thousand", "fifty or so thousand") gives nothing. A wrong value would let a wrong figure pass; a
  * missing one only holds a right figure.
  */
 export function spelledValues(text: string): bigint[] {
@@ -71,7 +71,7 @@ function valuesOfRun(run: string): bigint[] {
 			continue;
 		}
 		const number = numberAt(words, next);
-		if (number === null) return [];
+		if (number === null || isLoose(words, number.end)) return [];
 		const previous = numbers.at(-1);
 		if (previous && isUnclear(words, { previous, number, start: next })) {
 			return [];
@@ -89,8 +89,21 @@ function isJoiner(words: readonly string[], at: number): boolean {
 }
 
 /**
+ * Whether slang after a number leaves its size open: "fifty some", "thirty-odd",
+ * "fifty, uh, grand". A comma keeps "some" apart: "five, some of them new".
+ */
+function isLoose(words: readonly string[], at: number): boolean {
+	const rest = words
+		.slice(at, at + 4)
+		.filter((word) => !/^(?:uh|um)$/.test(word));
+	const next = rest[0] === "," && rest[1] === "grand" ? rest[1] : rest[0];
+	return /^(?:some|odd|grand)$/.test(next ?? "");
+}
+
+/**
  * Whether two numbers in a row may be one amount the words do not spell out:
- * "oh" between them ("one oh five thousand"), a comma or a second joiner
+ * "oh", "plus" or a hesitation between them ("one oh five thousand", "two
+ * hundred uh fifty thousand"), a comma or a second joiner
  * between a bare "hundred" and a scaled number ("one hundred, fifty
  * thousand"), or nothing between them.
  */
@@ -101,7 +114,9 @@ function isUnclear(
 	const { previous, number, start } = pair;
 	const between = words.slice(previous.end, start);
 	if (between.length === 0) return isRunTogether(previous, number);
-	if (between.includes("oh")) return true;
+	if (!previous.isOrdinal && between.some((word) => SPLITTERS.has(word))) {
+		return true;
+	}
 	const isAfterBareHundred = words[previous.end - 1] === "hundred";
 	return (
 		isAfterBareHundred &&
@@ -276,7 +291,14 @@ const HIGHER_ORDINALS: ReadonlySet<string> = new Set(
 	),
 );
 
-const JOINERS: ReadonlySet<string> = new Set(", and or to of an oh".split(" "));
+/** Words between two numbers that may leave them one amount. */
+const SPLITTERS: ReadonlySet<string> = new Set("oh uh um plus".split(" "));
+
+/** What a run goes on across: "and", and the fillers and slang of speech. */
+const JOINERS: ReadonlySet<string> = new Set([
+	...", and or to of an so some odd grand".split(" "),
+	...SPLITTERS,
+]);
 
 /** A space, a line break, or a hyphen or dash that may end a line. */
 const GAP = String.raw`(?:\s+|[-‐‑–]\s*)`;

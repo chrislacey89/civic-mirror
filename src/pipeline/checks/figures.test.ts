@@ -1236,3 +1236,35 @@ describe("A1, a scale word after digits, however it is set", () => {
 		});
 	});
 });
+
+describe("A1, filler and slang inside an amount", () => {
+	const a1 = (prose: string, source: string) =>
+		figuresCheck.run(draftOf(prose), contextOf([documents(source)])).A1;
+
+	it.each([
+		["Two hundred uh fifty thousand dollars", "$200"],
+		["Two hundred uh fifty thousand dollars", "$50,000"],
+		["Two hundred, um, fifty thousand dollars", "$50,000"],
+		["Two million plus five hundred thousand dollars", "$2,000,000"],
+		["Fifty some thousand dollars", "$50"],
+		["fifty, some thousand dollars", "$50"],
+		["fifty or so thousand dollars", "$50"],
+		["fifty grand for the roof", "$50"],
+		["fifty, uh grand for the roof", "$50"],
+		["thirty-odd thousand dollars", "$30"],
+		["fifty-some dollars", "$50"],
+	])("gives no part of %j", (text, part) => {
+		expect(a1(`It cost ${part}.`, text)).toMatchObject({ outcome: "fail" });
+	});
+
+	it.each([
+		["Some five residents spoke.", "5 residents spoke."],
+		["so five members left", "5 members left."],
+		["two million dollars, so five members voted yes", "It cost $2,000,000."],
+		["two million dollars, some of it from grants", "It cost $2,000,000."],
+		["on the first, um, five items", "The council took 5 items."],
+		["Five thousand dollars plus fees", "It cost $5,000."],
+	])("still reads %j", (text, prose) => {
+		expect(a1(prose, text)).toEqual({ outcome: "pass" });
+	});
+});
