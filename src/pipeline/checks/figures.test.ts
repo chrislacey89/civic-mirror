@@ -294,7 +294,7 @@ describe("figuresCheck", () => {
 
 		it.each([
 			"The constructor asked for more time.",
-			"A constructor million",
+			"A constructor million.",
 		])("If a source writes a word that spells no number, then it is skipped: %j", (text) => {
 			expect(a1("It cost $5.", documents(`${text} Five dollars.`))).toEqual({
 				outcome: "pass",
@@ -368,6 +368,32 @@ describe("figuresCheck", () => {
 				["a quarter after the first, five members left", "$5"],
 				["one of twenty-one thousand dollars", "$21,000"],
 			])("reads a number beside no fraction: %j", (text, whole) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it.each([
+				["another hundred and fifty thousand dollars", "$50,000"],
+				["a couple hundred fifty thousand dollars", "$50,000"],
+				["a couple of hundred fifty thousand dollars", "$50,000"],
+				["several hundred and forty thousand dollars", "$40,000"],
+				["another million five hundred thousand dollars", "$500,000"],
+				["another hundred and five thousand dollars", "$5,000"],
+				["another hundred thousand, five hundred dollars", "$500"],
+				["another million, five hundred thousand dollars", "$500,000"],
+				["another thousand and twenty dollars", "$20"],
+			])("reads no part of an amount with no leading number: %j", (text, part) => {
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["another hundred, and then five thousand dollars", "$5,000"],
+				["hundreds of residents and five thousand dollars", "$5,000"],
+				["a couple hundred. Five thousand dollars", "$5,000"],
+			])("reads the amount after a bare hundred: %j", (text, whole) => {
 				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
 					outcome: "pass",
 				});
