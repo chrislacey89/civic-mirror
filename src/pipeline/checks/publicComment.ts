@@ -28,8 +28,9 @@ const SECTION_HEADING = heading([
 ]);
 
 /**
- * A line that heads the section after public comment. Any agenda heading
- * will do: a section no heading closes runs to the end of the text.
+ * A line that reads as the heading of the section after public comment. Any
+ * agenda heading will do: a section no heading closes runs to the end of the
+ * text.
  */
 const NEXT_HEADING = heading([
 	"supervisor comments",
@@ -58,8 +59,8 @@ const NEXT_HEADING = heading([
 /**
  * What a document writes under its public-comment headings, one section after
  * another, each up to the next heading. Empty when a heading says no one
- * spoke. Null when nothing could be read: no heading marks a section, or the
- * marked ones are empty, as an agenda's are.
+ * spoke. Null when nothing could be read: no heading marks a section, or each
+ * marked one goes straight to another heading line, as an agenda's do.
  */
 export function publicCommentSection(documentsText: string): string | null {
 	const lines = documentsText.split(/\r?\n/).map((line) => line.trim());
@@ -68,19 +69,33 @@ export function publicCommentSection(documentsText: string): string | null {
 	);
 	const sections = starts.map((start) => {
 		const rest = lines.slice(start + 1);
-		const end = rest.findIndex(endsSection);
+		const end = rest.findIndex(closesSection);
 		return rest.slice(0, end === -1 ? undefined : end).join("\n");
 	});
-	const written = sections.filter((section) => section.trim() !== "");
+	const read = starts.some((start) => {
+		const first = lines.slice(start + 1).find((line) => line !== "");
+		return first !== undefined && !readsAsHeading(first);
+	});
 	const saysNone = starts.some((start) => /\bnone\b/i.test(lines[start] ?? ""));
-	return written.length === 0 && !saysNone ? null : written.join("\n");
+	const written = sections.filter((section) => section.trim() !== "");
+	return !read && !saysNone ? null : written.join("\n");
 }
 
 /**
- * Whether a line heads another section. One that opens in lowercase is the end
- * of a wrapped sentence ("reports.").
+ * Whether a line ends the public-comment section above it. A heading word with
+ * a number after it or a full stop at the end ("Ordinance 2025-07.") may be
+ * the end of a wrapped sentence, so the section runs on past it.
  */
-function endsSection(line: string): boolean {
+function closesSection(line: string): boolean {
+	if (SECTION_HEADING.test(line)) return true;
+	return readsAsHeading(line) && !/\p{L}.*\p{N}|\.$/u.test(line);
+}
+
+/**
+ * Whether a line has the shape of a heading. One that opens in lowercase is the
+ * end of a wrapped sentence ("reports.").
+ */
+function readsAsHeading(line: string): boolean {
 	return (
 		SECTION_HEADING.test(line) ||
 		(NEXT_HEADING.test(line) && !/^\p{Ll}/u.test(line))

@@ -763,3 +763,31 @@ describe("A5 evidence", () => {
 		}
 	});
 });
+
+describe("publicCommentCheck on a heading word a wrapped sentence leaves on its own line", () => {
+	it.each([
+		"Ordinance 2025-07.",
+		"Ordinance 2025-07",
+		"Resolution 2025-14.",
+		"New Business.",
+	])("fails a resident written after the line %j", (line) => {
+		const minutes = `Privilege of the Floor\nCarl Gauss, 4 Oak Street, spoke against\n${line}\nAda Lovelace, 12 Elm Street, asked about flooding.\nSupervisor Comments`;
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace asked about flooding."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("fail");
+	});
+
+	it("leaves a name to the judge when only numbered items follow the heading", () => {
+		const agenda =
+			"Public Comment\nResolution 2025-14\nAda Lovelace Park design\nAdjournment";
+		expect(
+			publicCommentCheck.run(
+				draftOf("Ada Lovelace was discussed."),
+				contextOf(agenda),
+			).A5?.outcome,
+		).toBe("unchecked");
+	});
+});
