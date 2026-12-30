@@ -28,21 +28,6 @@ export function spelledValues(text: string): bigint[] {
 }
 
 /**
- * Whether the figure written at `start` to `end` of `text` is only part of an
- * amount stated with a fraction: "half of $5 million", "$2 and a half
- * million". The figure's own value is then not one the text states.
- */
-export function isPartOfFraction(
-	text: string,
-	start: number,
-	end: number,
-): boolean {
-	return (
-		FRACTION_OF.test(text.slice(0, start)) || AND_FRACTION.test(text.slice(end))
-	);
-}
-
-/**
  * The value of one spelled number: "two hundred five thousand ten" is (2 ×
  * 100 + 5) × 1,000 + 10. Words that carry no value ("and") are skipped.
  */
@@ -163,18 +148,6 @@ const NUMBER_WORDS = numberWordsPattern();
  */
 const FRACTION = new RegExp(
 	String.raw`\b(?:point|half|halves|${PART}s|(?:an?|one)${GAP}${PART}|${PART}${GAP}of)\b`,
-	"i",
-);
-
-/** A fraction of what follows it: "half of the", "a quarter of", "half a". */
-const FRACTION_OF = new RegExp(
-	String.raw`\b(?:half|halves|${PART}s|(?:an?|one)${GAP}${PART}|${PART}(?=${GAP}of\b))(?:${GAP}(?:of|an?|the)\b)*(?:${GAP})?$`,
-	"i",
-);
-
-/** A fraction added to what precedes it: "and a half", "and three quarters". */
-const AND_FRACTION = new RegExp(
-	String.raw`^${GAP}and${GAP}(?:half|(?:an?|${[...ONES.keys()].join("|")})${GAP}(?:half|halves|${PART}s?))\b`,
 	"i",
 );
 
