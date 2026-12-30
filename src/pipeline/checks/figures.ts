@@ -216,7 +216,10 @@ function groundingIn(ctx: CheckContext): (figure: WholeFigure) => boolean {
 	const written = ctx.input.sources.flatMap((source) =>
 		wholeFigures(source.text).filter(
 			({ index, text }) =>
-				!isPartOfFraction(source.text, index, index + text.length),
+				!isPartOfFraction({
+					before: source.text.slice(0, index),
+					after: source.text.slice(index + text.length),
+				}),
 		),
 	);
 	const amounts = new Set([
