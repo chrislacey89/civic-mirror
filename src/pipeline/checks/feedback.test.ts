@@ -132,7 +132,7 @@ describe("feedbackFrom", () => {
 						A5: {
 							outcome: "unchecked",
 							reason:
-								'a name is on no officials list and has no role in the documents: "[name] asked about flooding on Elm Street." (name at 0)',
+								'a name is on no officials list and code cannot tell who it is: "[name] asked about flooding on Elm Street." (name at 0)',
 						},
 					},
 				},
@@ -142,7 +142,7 @@ describe("feedbackFrom", () => {
 				"Ada Lovelace asked about flooding on Elm Street.",
 			);
 			expect(items[0]?.finding).toBe(
-				"names a person who is on no officials list and has no role in the documents",
+				"names a person who is on no officials list and may be a resident",
 			);
 		});
 	});

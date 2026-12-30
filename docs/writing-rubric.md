@@ -78,9 +78,11 @@ their text for scoring.
   `.../vocabulary-and-etymology.md`)
 - **A5. Officials by name and role; the public by count.** Council members,
   staff, applicants and presenters from organisations may be named as DOCUMENTS
-  spells them, with their role on first mention. Residents speaking at public
-  comment are "a resident", "four residents", or "the owner of a Main Street
-  business", never by name. On a transcript-only meeting, where captions carry
+  spells them, with their role on first mention. At public comment only this
+  body's officials and employees are named. Residents are "a resident", "four
+  residents", or "the owner of a Main Street business", never by name, and
+  someone speaking for an organisation or another government is given by role:
+  "a Chamber of Commerce board member". On a transcript-only meeting, where captions carry
   no speaker labels, most speakers become "staff" or "a council member"; that
   is expected, not a defect (writing prompt rule 10). *Test: every proper
   name belongs to someone with a role in the item, and is spelled as DOCUMENTS
@@ -375,6 +377,8 @@ Paragraphs: ____    Most sentences in one: ____
    applicants and organisation presenters by name; residents at public comment
    by count, never by name. A business owner disputing their own matter at
    public comment is a resident.
+   Narrowed 2026-12-30: at public comment only the body's own officials and
+   employees are named, so someone speaking for an organisation is given by role.
 2. **Rounding in prose (G1).** The rubric drops a trailing ".00" and keeps
    every other cent, so prose matches the ledger to the dollar and the headline
    is not "$29,425.00". The stricter alternative (copy every string exactly)

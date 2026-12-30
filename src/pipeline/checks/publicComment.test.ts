@@ -79,14 +79,14 @@ describe("publicCommentCheck on minutes that mark public comment", () => {
 		"Monroe County Highway Director Ada Lovelace spoke.",
 		"Ada Lovelace, Monroe County Highway Director, spoke about the bridge.",
 		"Ada Lovelace, representing Elm Paving, spoke about the bridge.",
-	])("passes a name the section writes with a role or office beside it: %s", (line) => {
+	])("fails a name on no officials list, whatever role the section writes beside it: %s", (line) => {
 		const minutes = `Privilege of the Floor\n${line}\nSupervisor Comments`;
 		expect(
 			publicCommentCheck.run(
 				draftOf("Ada Lovelace spoke about the bridge."),
 				contextOf(minutes),
-			).A5,
-		).toEqual({ outcome: "pass" });
+			).A5?.outcome,
+		).toBe("fail");
 	});
 
 	it("passes a street the extractor reads as a person when the record writes it after a place word", () => {
@@ -144,16 +144,13 @@ describe("publicCommentCheck on a resident the section writes by surname", () =>
 		).toBe("fail");
 	});
 
-	it("passes a name when the honorific in the section goes with a different surname", () => {
-		expect(a5("Mr. Reed, 12 Elm Street, asked about flooding.")).toEqual({
-			outcome: "pass",
-		});
+	it("does not fail a name when the honorific in the section goes with a different surname", () => {
+		expect(a5("Mr. Reed, 12 Elm Street, asked about flooding.")?.outcome).toBe(
+			"unchecked",
+		);
 	});
 
-	// A name the prose takes from outside the marked section is resolved, so a
-	// speaker label in the transcript does not fail A5. The judge in #205
-	// covers this case.
-	it("passes a resident named only in a transcript speaker label, by the issue's rule that names outside the section are resolved", () => {
+	it("leaves a name only the transcript gives to the judge", () => {
 		const context = contextOf(
 			"Privilege of the Floor\nThree residents spoke.\nSupervisor Comments",
 		);
@@ -165,8 +162,8 @@ describe("publicCommentCheck on a resident the section writes by surname", () =>
 			publicCommentCheck.run(
 				draftOf("Ada Lovelace asked about flooding."),
 				context,
-			).A5,
-		).toEqual({ outcome: "pass" });
+			).A5?.outcome,
+		).toBe("unchecked");
 	});
 });
 
@@ -256,7 +253,7 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"Mayor Reed's Neighbor Ada Lovelace spoke.",
 		"County Commissioners' Neighbor Ada Lovelace spoke.",
 		"The council thanked everyone. Ada Lovelace, 12 Elm Street, spoke about the bar.",
-	])("fails A5 when a role with no office or government body clears %j", (line) => {
+	])("fails A5 for a resident the section writes as %j", (line) => {
 		expect(a5(line)).toBe("fail");
 	});
 
@@ -277,94 +274,25 @@ describe("publicCommentCheck on a role written beside a name in the section", ()
 		"County Court Administrator Ada Lovelace spoke about the bar.",
 		"Thanks for coming. County Commissioner Ada Lovelace spoke about the bridge.",
 		"Town's Manager Ada Lovelace spoke about the bridge.",
-	])("passes A5 when an office or government body is beside %j", (line) => {
-		expect(a5(line)).toBe("pass");
+	])("fails A5 for a visiting official or a group's speaker on no list: %j", (line) => {
+		expect(a5(line)).toBe("fail");
 	});
 });
 
-/**
- * Titles that never clear a name inside the section, even beside a
- * government body: an honorific or "resident" is no role, and an owner, a
- * teacher or an assistant there is a resident.
- */
-const TITLES_THAT_NEVER_CLEAR = new Set(
-	"assistant dr mr mrs ms owner resident teacher".split(" "),
-);
-
-describe("every title the extractor knows, beside a government body in the section", () => {
-	it.each([...TITLES].sort())("decides %j on purpose", (word) => {
-		const minutes = `Privilege of the Floor\nAda Lovelace, ${word} of Richland Township, spoke about the bar.\nSupervisor Comments`;
-		expect(
-			publicCommentCheck.run(
-				draftOf("Ada Lovelace spoke about the bar."),
-				contextOf(minutes),
-			).A5?.outcome,
-		).toBe(TITLES_THAT_NEVER_CLEAR.has(word) ? "fail" : "pass");
-	});
-});
-
-describe("every government word, beside a role title in the section", () => {
-	// "commissioners" is an office word too, so its row passes without the
-	// government list.
-	const words =
-		"city commission commissioners council county court department district federal highway police state town township utilities utility".split(
-			" ",
-		);
-
-	it.each(words)("passes A5 for %j alone", (word) => {
-		const minutes = `Privilege of the Floor\nAda Lovelace, director of the ${word}, spoke about the bar.\nSupervisor Comments`;
-		expect(
-			publicCommentCheck.run(
-				draftOf("Ada Lovelace spoke about the bar."),
-				contextOf(minutes),
-			).A5?.outcome,
-		).toBe("pass");
-	});
-});
-
-describe("every shared body word, beside a role title in the section", () => {
-	const words = "board fire library parks school schools".split(" ");
-
-	const a5 = (body: string) => {
-		const minutes = `Privilege of the Floor\nAda Lovelace, director of the ${body}, spoke about the bar.\nSupervisor Comments`;
-		return publicCommentCheck.run(
+describe("every title the extractor knows, beside a name in the section", () => {
+	const a5 = (line: string) =>
+		publicCommentCheck.run(
 			draftOf("Ada Lovelace spoke about the bar."),
-			contextOf(minutes),
+			contextOf(`Privilege of the Floor\n${line}\nSupervisor Comments`),
 		).A5?.outcome;
-	};
 
-	it.each(words)("fails A5 for %j with no qualifier", (word) => {
-		expect(a5(word)).toBe("fail");
-	});
-
-	// "corporation" names no government on its own, so the shared word has to
-	// count for the pair to clear.
-	it.each(words)("passes A5 for %j beside a qualifier", (word) => {
-		expect(a5(`${word} corporation`)).toBe("pass");
-	});
-});
-
-describe("every body qualifier, after the name of a shared body's officer", () => {
-	// The body word before the title differs from row to row. "board" is left
-	// out, since a title after it names no officer.
-	const rows = [
-		["City", "Fire"],
-		["Corporation", "Library"],
-		["County", "Parks"],
-		["Department", "School"],
-		["District", "Schools"],
-		["Town", "Fire"],
-		["Township", "Library"],
-	];
-
-	it.each(rows)("passes A5 for %j after a %j chief", (qualifier, body) => {
-		const minutes = `Privilege of the Floor\n${body} Chief Ada Lovelace of Richland ${qualifier} spoke about the bar.\nSupervisor Comments`;
-		expect(
-			publicCommentCheck.run(
-				draftOf("Ada Lovelace spoke about the bar."),
-				contextOf(minutes),
-			).A5?.outcome,
-		).toBe("pass");
+	it.each([...TITLES].sort())("fails A5 for %j", (word) => {
+		expect(a5(`Ada Lovelace, ${word} of Richland Township, spoke.`)).toBe(
+			"fail",
+		);
+		expect(a5(`Ada Lovelace, ${word} of the Oak Hills HOA, spoke.`)).toBe(
+			"fail",
+		);
 	});
 });
 
@@ -475,6 +403,67 @@ describe("publicCommentSection", () => {
 	});
 });
 
+describe("publicCommentCheck on a name outside the sections it read", () => {
+	const AGENDA = "Call to Order\nPublic Comment\nNew Business\nAdjournment";
+	const a5 = (...documents: string[]) =>
+		publicCommentCheck.run(draftOf("Ada Lovelace asked about flooding."), {
+			...contextOf(null),
+			input: {
+				sources: documents.map((text) => ({ kind: "documents", text })),
+				meetingContext: "Town Council, May 27, 2025",
+			},
+		}).A5?.outcome;
+
+	it.each([
+		"",
+		"\nThree residents spoke.",
+	])("leaves a name to the judge when its document marks no section but the agenda does, with %j under it", (text) => {
+		expect(
+			a5(
+				AGENDA.replace("Public Comment", `Public Comment${text}`),
+				"Public Comment: Ada Lovelace asked about flooding.\nNew Business",
+			),
+		).toBe("unchecked");
+	});
+
+	it("leaves a name to the judge when its document's only section is empty", () => {
+		expect(a5(`${AGENDA}\nAda Lovelace asked about flooding.`)).toBe(
+			"unchecked",
+		);
+	});
+
+	it("fails a name in the second section of one document", () => {
+		expect(
+			a5(
+				`${AGENDA}\nPublic Comment\nAda Lovelace asked about flooding.\nNew Business`,
+			),
+		).toBe("fail");
+	});
+
+	it("fails a name after a wrapped line that is one heading word", () => {
+		expect(
+			a5(
+				"Public Comment\nBo Reed asked for the\nreports.\nAda Lovelace asked about flooding.\nNew Business",
+			),
+		).toBe("fail");
+	});
+
+	it("passes a name outside a section whose heading says no one spoke", () => {
+		expect(
+			a5(
+				"Privilege of the Floor - None\nNew Business\nAda Lovelace was hired.",
+			),
+		).toBe("pass");
+	});
+
+	it("leaves a name to the judge when one of the documents that write it marks no section", () => {
+		const minutes =
+			"Public Comment\nBo Reed spoke.\nNew Business\nAda Lovelace was hired.";
+		expect(a5(minutes)).toBe("pass");
+		expect(a5(minutes, "Ada Lovelace asked about flooding.")).toBe("unchecked");
+	});
+});
+
 /** Minutes with no public-comment heading, naming an invented presenter. */
 const UNMARKED_MINUTES = [
 	"Old Business",
@@ -500,7 +489,7 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 		).toEqual({
 			outcome: "unchecked",
 			reason:
-				'a name is on no officials list and has no role in the documents: "[name] asked about flooding on Elm Street." (name at 0)',
+				'a name is on no officials list and code cannot tell who it is: "[name] asked about flooding on Elm Street." (name at 0)',
 		});
 	});
 
@@ -513,27 +502,27 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 		).toEqual({ outcome: "pass" });
 	});
 
-	it("resolves a person the documents write with a role or organisation beside", () => {
+	it("leaves a person the documents write with a role or organisation beside to the judge", () => {
 		expect(
 			publicCommentCheck.run(
 				draftOf("Engineer Ada Lovelace presented the bridge plans."),
 				contextOf(UNMARKED_MINUTES),
-			).A5,
-		).toEqual({ outcome: "pass" });
+			).A5?.outcome,
+		).toBe("unchecked");
 	});
 
 	it.each([
 		"Ada Lovelace with Baker Tilly Municipal Advisors presented a financial outlook.",
 		"Ada Lovelace, financial consultants, presented on reorganization.",
 		"Ada Lovelace from Elm Paving presented the bid.",
-	])("resolves a vendor the documents write as %s", (line) => {
+	])("leaves a vendor to the judge that the documents write as %s", (line) => {
 		const minutes = `Old Business\n${line}\nAdjournment`;
 		expect(
 			publicCommentCheck.run(
 				draftOf("Ada Lovelace presented to the council."),
 				contextOf(minutes),
-			).A5,
-		).toEqual({ outcome: "pass" });
+			).A5?.outcome,
+		).toBe("unchecked");
 	});
 
 	it("ends an organisation at a line that ends on a street word", () => {
@@ -547,15 +536,15 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 		).toBe("unchecked");
 	});
 
-	it("reads a name, title and body wrapped across lines as one", () => {
+	it("fails a name and title wrapped across lines", () => {
 		const minutes =
 			"Privilege of the Floor\nFire\nChief Ada\nLovelace of Richland\nTownship spoke.\nSupervisor Comments";
 		expect(
 			publicCommentCheck.run(
 				draftOf("Ada Lovelace spoke about the bar."),
 				contextOf(minutes),
-			).A5,
-		).toEqual({ outcome: "pass" });
+			).A5?.outcome,
+		).toBe("fail");
 	});
 
 	it.each([
@@ -589,14 +578,14 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 	it.each([
 		"Ada Lovelace, Elm Engineering, presented the plans.",
 		"Ada Lovelace, Town Engineer, presented the plans.",
-	])("resolves a person the documents write as %j", (line) => {
+	])("leaves a person to the judge that the documents write as %j", (line) => {
 		const minutes = `Old Business\n${line}\nAdjournment`;
 		expect(
 			publicCommentCheck.run(
 				draftOf("Ada Lovelace presented to the council."),
 				contextOf(minutes),
-			).A5,
-		).toEqual({ outcome: "pass" });
+			).A5?.outcome,
+		).toBe("unchecked");
 	});
 
 	it("does not resolve a person by an organisation word that is not beside the name", () => {
@@ -642,15 +631,15 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 		).toBe("unchecked");
 	});
 
-	it("reads an organisation whose name opens with St. after the name", () => {
+	it("leaves a person beside an organisation that opens with St. to the judge", () => {
 		const minutes =
 			"Old Business\nAda Lovelace with St. Elm Bank asked about flooding.\nAdjournment";
 		expect(
 			publicCommentCheck.run(
 				draftOf("Ada Lovelace spoke on flooding."),
 				contextOf(minutes),
-			).A5,
-		).toEqual({ outcome: "pass" });
+			).A5?.outcome,
+		).toBe("unchecked");
 	});
 
 	it("is unchecked on a transcript-only meeting for anyone not on the list", () => {
@@ -679,24 +668,6 @@ describe("publicCommentCheck on a meeting with no marked public comment", () => 
 	});
 });
 
-describe("every organisation word, after a name on a meeting with no marked public comment", () => {
-	const words =
-		"advisors agency architects associates association authority bank board builders bureau chamber church city co college commission committee company concrete construction consultants consulting contracting contractors corp corporation council county department designers development district electric engineering engineers excavating fire foundation group hospital inc institute legion library llc llp ltd lumber office partners paving plumbing police realty school schools services state supply town township university utilities utility".split(
-			" ",
-		);
-
-	it.each(words)("passes A5 for %j", (word) => {
-		const organisation = `Elm ${word.charAt(0).toUpperCase()}${word.slice(1)}`;
-		const minutes = `Old Business\nAda Lovelace of ${organisation} presented the bridge plans.\nAdjournment`;
-		expect(
-			publicCommentCheck.run(
-				draftOf("Ada Lovelace presented to the council."),
-				contextOf(minutes),
-			).A5?.outcome,
-		).toBe("pass");
-	});
-});
-
 describe("publicCommentCheck on a name written after the word from", () => {
 	it("is unchecked for a person with a street surname whom the documents write after from", () => {
 		const minutes =
@@ -717,7 +688,7 @@ describe("unresolvedNames", () => {
 				draftOf("Bo Reed and Ada Lovelace discussed the bridge. Reed said no."),
 				contextOf(UNMARKED_MINUTES),
 			),
-		).toEqual(["Bo Reed", "Reed"]);
+		).toEqual(["Bo Reed", "Ada Lovelace", "Reed"]);
 	});
 
 	it("is empty when the minutes mark public comment", () => {
@@ -789,41 +760,6 @@ describe("A5 evidence", () => {
 			expect(text).not.toBe("");
 			expect(text).not.toMatch(/Ada|Lovelace/);
 			expect(text).toContain("[name] asks council to fix flooding");
-		}
-	});
-});
-
-/**
- * Titles that clear a name beside a private group inside the public-comment
- * section, because each names a government office on its own. Every other
- * title the extractor knows must hold there: a business owner, an HOA
- * president or a club treasurer at public comment is a resident. A title
- * added to the office list in code goes red here until it is added to this
- * list on purpose.
- */
-const OFFICES_THAT_CLEAR_BESIDE_A_PRIVATE_GROUP = new Set(
-	"auditor commissioner commissioners councilman councilmember councilor councilperson councilwoman judge marshal mayor prosecutor recorder representative senator sheriff superintendent treasurer trustee".split(
-		" ",
-	),
-);
-
-describe("every title the extractor knows, beside a private group in the section", () => {
-	const minutes = (word: string) =>
-		`Privilege of the Floor\nAda Lovelace, ${word} of the Oak Hills HOA, spoke about the bar.\nSupervisor Comments`;
-	const draft = draftOf("Ada Lovelace spoke about the bar.");
-
-	it.each([...TITLES].sort())("decides %j on purpose", (word) => {
-		const expected = OFFICES_THAT_CLEAR_BESIDE_A_PRIVATE_GROUP.has(word)
-			? "pass"
-			: "fail";
-		expect(
-			publicCommentCheck.run(draft, contextOf(minutes(word))).A5?.outcome,
-		).toBe(expected);
-	});
-
-	it("lists only words the extractor knows", () => {
-		for (const word of OFFICES_THAT_CLEAR_BESIDE_A_PRIVATE_GROUP) {
-			expect(TITLES.has(word)).toBe(true);
 		}
 	});
 });
