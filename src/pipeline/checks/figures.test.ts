@@ -356,6 +356,16 @@ describe("figuresCheck", () => {
 				["two and one-half million dollars", "$1"],
 				["a million and a quarter dollars", "$1 million"],
 				["a million and an eighth dollars", "$1 million"],
+				["two fifths of a million dollars", "$1 million"],
+				["two sixths of a million dollars", "$1 million"],
+				["two sevenths of a million dollars", "$1 million"],
+				["two ninths of a million dollars", "$1 million"],
+				["two elevenths of a million dollars", "$1 million"],
+				["two twelfths of a million dollars", "$1 million"],
+				["two sixteenths of a million dollars", "$1 million"],
+				["two twentieths of a million dollars", "$1 million"],
+				["two hundredths of a million dollars", "$1 million"],
+				["two thousandths of a million dollars", "$1 million"],
 			])("reads no part of a fraction as the figure: %j", (text, part) => {
 				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
 					outcome: "fail",
@@ -382,6 +392,10 @@ describe("figuresCheck", () => {
 				["another hundred thousand, five hundred dollars", "$500"],
 				["another million, five hundred thousand dollars", "$500,000"],
 				["another thousand and twenty dollars", "$20"],
+				[
+					"another hundred and fifty thousand dollars, and another hundred and forty thousand dollars",
+					"$40,000",
+				],
 			])("reads no part of an amount with no leading number: %j", (text, part) => {
 				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
 					outcome: "fail",
@@ -428,6 +442,9 @@ describe("figuresCheck", () => {
 				["At this point twenty-five thousand dollars", "$25,000"],
 				["They split it in half two members to a side", "2"],
 				["In half two members voted", "2"],
+				["At which point five residents spoke", "5"],
+				["At some point five residents spoke", "5"],
+				["At any point five residents may speak", "5"],
 			])("reads the number after an everyday phrase: %j", (text, whole) => {
 				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
 					outcome: "pass",
@@ -476,6 +493,29 @@ describe("figuresCheck", () => {
 				["the two hundredth anniversary", "2"],
 				["the five thousandth visitor", "5"],
 				["the twenty millionth rider", "20"],
+				["the twenty-third annual fair", "20"],
+				["the twenty-fourth annual fair", "20"],
+				["the twenty-sixth annual fair", "20"],
+				["the twenty-seventh annual fair", "20"],
+				["the twenty-eighth annual fair", "20"],
+				["the twenty-ninth annual fair", "20"],
+				["the one hundred and tenth meeting", "100"],
+				["the one hundred and eleventh meeting", "100"],
+				["the one hundred and thirteenth meeting", "100"],
+				["the one hundred and fourteenth meeting", "100"],
+				["the one hundred and fifteenth meeting", "100"],
+				["the one hundred and sixteenth meeting", "100"],
+				["the one hundred and seventeenth meeting", "100"],
+				["the one hundred and eighteenth meeting", "100"],
+				["the one hundred and nineteenth meeting", "100"],
+				["the one hundred and twentieth meeting", "100"],
+				["the one hundred and thirtieth meeting", "100"],
+				["the one hundred and fortieth meeting", "100"],
+				["the one hundred and fiftieth meeting", "100"],
+				["the one hundred and sixtieth meeting", "100"],
+				["the one hundred and seventieth meeting", "100"],
+				["the one hundred and eightieth meeting", "100"],
+				["the one hundred and ninetieth meeting", "100"],
 			])("reads no part of an ordinal as a count: %j", (text, part) => {
 				expect(a1(`It counted ${part}.`, documents(text))).toMatchObject({
 					outcome: "fail",
