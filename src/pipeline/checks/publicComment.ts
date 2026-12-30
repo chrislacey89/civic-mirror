@@ -28,8 +28,8 @@ const SECTION_NAMES = [
 
 /**
  * The words that may follow a section's name on its heading line ("Period",
- * "- Agenda Items"). They are listed one by one because a heading line is left
- * out of the section: any other words might name someone.
+ * "- Agenda Items"). A line with such words only adds text to hold names from:
+ * it never shows that the document was read.
  */
 const QUALIFIER = String.raw`(?:[^\p{L}\n]+(?:period|session|portion|(?:(?:on|regarding) )?(?:non[- ]?)?agenda items?(?: only)?)){1,2}`;
 
@@ -67,25 +67,33 @@ const NEXT_HEADING = heading([
 
 /**
  * What a document writes under its public-comment headings, one section after
- * another, each up to the next heading. Empty when a heading says no one
- * spoke. Null when nothing could be read: no heading marks a section, or each
- * marked one goes straight to another heading line, as an agenda's do.
+ * another, each up to the next heading. A qualified heading's line is part of
+ * its own section. Only an unqualified heading shows that the document was
+ * read: empty when such a heading says no one spoke, and null when none has
+ * text under it or says "None", as in an agenda.
  */
 export function publicCommentSection(documentsText: string): string | null {
 	const lines = documentsText.split(/\r?\n/).map((line) => line.trim());
 	const starts = lines.flatMap((line, index) =>
 		headsSection(line) ? [index] : [],
 	);
+	const unqualified = starts.filter((start) =>
+		SECTION_HEADING.test(lines[start] ?? ""),
+	);
 	const sections = starts.map((start) => {
-		const rest = lines.slice(start + 1);
-		const end = rest.findIndex(closesSection);
-		return rest.slice(0, end === -1 ? undefined : end).join("\n");
+		const end = lines.findIndex(
+			(line, index) => index > start && closesSection(line),
+		);
+		const from = unqualified.includes(start) ? start + 1 : start;
+		return lines.slice(from, end === -1 ? undefined : end).join("\n");
 	});
-	const read = starts.some((start) => {
+	const read = unqualified.some((start) => {
 		const first = lines.slice(start + 1).find((line) => line !== "");
 		return first !== undefined && !readsAsHeading(first);
 	});
-	const saysNone = starts.some((start) => /\bnone\b/i.test(lines[start] ?? ""));
+	const saysNone = unqualified.some((start) =>
+		/\bnone\b/i.test(lines[start] ?? ""),
+	);
 	const written = sections.filter((section) => section.trim() !== "");
 	return !read && !saysNone ? null : written.join("\n");
 }

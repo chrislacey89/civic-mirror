@@ -832,3 +832,36 @@ describe("publicCommentCheck on a public-comment heading with a qualifier", () =
 		);
 	});
 });
+
+describe("publicCommentCheck on what a qualified heading may decide", () => {
+	const a5 = (minutes: string) =>
+		publicCommentCheck.run(
+			draftOf("Ada Lovelace asked about flooding."),
+			contextOf(minutes),
+		).A5?.outcome;
+
+	it("does not clear a name outside its sections", () => {
+		expect(
+			a5(
+				"Public Comment on Agenda Items\nNone\nNew Business\nA motion carried.\nPublic Comment on Items Not on the Agenda\nAda Lovelace asked about flooding.\nAdjournment",
+			),
+		).toBe("unchecked");
+	});
+
+	it("holds a name written on its own line inside another section", () => {
+		expect(
+			a5(
+				"Public Comment\nBo Reed spoke.\nPublic Comment Period (Ada Lovelace)\nShe spoke.\nNew Business",
+			),
+		).toBe("fail");
+	});
+
+	it.each([
+		"New Business\nA motion carried.",
+		"Public Comment\nNew Business",
+	])("does not count as read when another heading follows it: %j", (rest) => {
+		expect(a5(`Ada Lovelace was hired.\nPublic Comment Period\n${rest}`)).toBe(
+			"unchecked",
+		);
+	});
+});
