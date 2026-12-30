@@ -52,8 +52,9 @@ jobs:
       # Unset repository variables resolve to empty strings, which
       # composition.ts treats as unset.
       #
-      # The step fails when a source errors, or when a body has no meeting from
-      # the last 30 days. Its summary, on the run's page, has a row per body.
+      # The step fails when a source errors, or when a body's newest meeting is
+      # more than 30 days old. A body never imported is only listed. The step's
+      # summary, on the run's page, has a row per body.
       - name: Run ingestion pipeline
         env:
           DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
