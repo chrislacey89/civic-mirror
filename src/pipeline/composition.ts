@@ -9,6 +9,7 @@ import {
 	PIPELINE_SOURCES,
 	type PipelineSource,
 } from "#/pipeline/orchestrator.ts";
+import { formatWarningAnnotation } from "#/pipeline/runReport.ts";
 import { AlertServiceLive } from "#/pipeline/services/AlertService.ts";
 import { DramaDetectionServiceLive } from "#/pipeline/services/DramaDetectionService.ts";
 import { FinalsiteScraperLive } from "#/pipeline/services/FinalsiteScraper.ts";
@@ -196,6 +197,14 @@ function parseSourcesFlag(raw: string): SourcesFlagReading {
 	return { ok: true, sources };
 }
 
+/** Whether a real run's alerts have both a key to send with and an address. */
+function alertsAreEmailed(): boolean {
+	return (
+		readEnv("RESEND_API_KEY") !== undefined &&
+		readEnv("ALERT_EMAIL") !== undefined
+	);
+}
+
 type BuildLayersInput = { dryRun: boolean };
 
 function buildProductionLayers(input: BuildLayersInput) {
@@ -219,7 +228,8 @@ function buildProductionLayers(input: BuildLayersInput) {
 	const summaryModel = summaryModelId();
 	const geminiModelId = readEnv("GEMINI_MODEL") ?? DEFAULT_GEMINI_MODEL;
 
-	const resendApiKey = input.dryRun ? undefined : readEnv("RESEND_API_KEY");
+	const resendApiKey =
+		input.dryRun || !alertsAreEmailed() ? undefined : readEnv("RESEND_API_KEY");
 	const resendFrom =
 		readEnv("RESEND_FROM") ?? "civic-mirror@alerts.example.com";
 	const resendTo = readEnv("ALERT_EMAIL") ?? "ops@example.com";
@@ -293,8 +303,12 @@ function buildProductionLayers(input: BuildLayersInput) {
 						text: body,
 					});
 				}
-			: async ({ subject, body }) => {
-					console.log(`[alert-stub] ${subject}\n${body}`);
+			: async (alert) => {
+					console.log(
+						process.env.GITHUB_ACTIONS === "true"
+							? formatWarningAnnotation(alert)
+							: `[alert-stub] ${alert.subject}\n${alert.body}`,
+					);
 				},
 	});
 
@@ -312,6 +326,7 @@ function buildProductionLayers(input: BuildLayersInput) {
 }
 
 export {
+	alertsAreEmailed,
 	DEFAULT_BODIES,
 	DEFAULT_ROUND_CAP,
 	extractPdfText,

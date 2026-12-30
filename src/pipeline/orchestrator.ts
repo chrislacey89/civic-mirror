@@ -2190,6 +2190,7 @@ function runDramaDetectForVideo(input: {
 }
 
 export {
+	ZERO_RESULTS_THRESHOLD_DAYS,
 	holdVideoAndAlert,
 	PIPELINE_SOURCES,
 	runDramaDetectForVideo,

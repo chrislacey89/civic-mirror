@@ -45,10 +45,15 @@ jobs:
 
       # Secrets are scoped to this step alone, not the job, so `pnpm install`
       # and any postinstall script cannot read the production DB token.
-      # RESEND_API_KEY / YOUTUBE_API_KEY may be unset: the pipeline falls back
-      # to a console alert stub and a `missing-key` YouTube key respectively.
+      # YOUTUBE_API_KEY may be unset: the pipeline falls back to a
+      # `missing-key` YouTube key. RESEND_API_KEY / ALERT_EMAIL may be unset:
+      # alerts then show as warnings on this run's page instead of being
+      # emailed, and the job's own failure is what notifies anyone.
       # Unset repository variables resolve to empty strings, which
       # composition.ts treats as unset.
+      #
+      # The step fails when a source errors, or when a body has no meeting from
+      # the last 30 days. Its summary, on the run's page, has a row per body.
       - name: Run ingestion pipeline
         env:
           DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
@@ -70,8 +75,8 @@ jobs:
           args=()
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           # The video path stays out of the schedule and out of a default manual
-          # run until the January-March 2026 meetings are repaired (#115) and
-          # near-date videos are held (#137). The input defaults to
+          # run until captions are shown to be readable from GitHub's servers
+          # (#276). The input defaults to
           # egov,finalsite for dispatch; the schedule sees an empty input, so it
           # names the same sources itself. Video runs only when someone names
           # youtube (or clears the field, which runs every source).
