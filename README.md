@@ -12,7 +12,7 @@ No ads, no paywall, no political slant. It covers what elected officials actuall
 
 The site tracks eight bodies: the Ellettsville Town Council, Plan Commission, Parks & Recreation Board, Board of Zoning Appeals, and Redevelopment Commission; the Monroe County Commissioners and County Council; and the Richland-Bean Blossom School Board.
 
-The weekly pipeline currently ingests four of them: the Ellettsville Town Council, the Ellettsville Plan Commission, the Monroe County Commissioners, and the Richland-Bean Blossom School Board. The other four are next.
+The weekly pipeline is set up for four of them: the Ellettsville Town Council, the Ellettsville Plan Commission, the Monroe County Commissioners, and the Richland-Bean Blossom School Board. The school board is paused, because its site refuses automated requests. The other four are next.
 
 ## How it works
 
@@ -21,7 +21,7 @@ The weekly pipeline currently ingests four of them: the Ellettsville Town Counci
 3. **Summarize.** Claude turns each meeting into highlights, a prose summary, and structured fiscal decisions.
 4. **Publish.** Results land in a Turso (libSQL) database and are served by a TanStack Start app.
 
-A GitHub Actions workflow runs the pipeline every Sunday. Failures and zero-result runs send an email alert through Resend.
+A GitHub Actions workflow runs the pipeline every Sunday. The run fails when a source errors, and when an active body's newest meeting is more than 30 days old. A body that is paused or has never been imported is only listed. The run's page on GitHub shows a row for each body, and any alerts as warnings. GitHub notifies the account that owns the schedule, if that account has Actions notifications on. With `RESEND_API_KEY`, `RESEND_FROM` and `ALERT_EMAIL` set, alerts are emailed through Resend instead of shown as warnings; an alert Resend does not accept is still shown as one.
 
 **Being honest about limits.** Figures that came from OCR carry a small `?` badge. Meetings whose documents couldn't be extracted show only a link to the source PDF. Civic Mirror is a starting point for an informed resident, not a replacement for the minutes.
 

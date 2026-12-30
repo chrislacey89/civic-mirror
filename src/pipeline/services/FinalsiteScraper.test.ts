@@ -248,7 +248,7 @@ describe("FinalsiteScraper", () => {
 	});
 
 	describe("FinalsiteScraperLive", () => {
-		it("fetches page HTML and returns parsed listings via Effect", async () => {
+		it("reads the listings from the page it is given, not the site root", async () => {
 			const mockFetch: typeof globalThis.fetch = async (url) => {
 				if (String(url) === "https://www.rbbschools.net/school-board") {
 					return new Response(SINGLE_ROW_FIXTURE, { status: 200 });
@@ -258,11 +258,13 @@ describe("FinalsiteScraper", () => {
 
 			const program = Effect.gen(function* () {
 				const scraper = yield* FinalsiteScraper;
-				return yield* scraper.scrapeListings();
+				return yield* scraper.scrapeListings({
+					pageUrl: "https://www.rbbschools.net/school-board",
+				});
 			}).pipe(
 				Effect.provide(
 					FinalsiteScraperLive({
-						baseUrl: "https://www.rbbschools.net/school-board",
+						baseUrl: "https://www.rbbschools.net",
 						fetchFn: mockFetch,
 					}),
 				),
@@ -283,11 +285,13 @@ describe("FinalsiteScraper", () => {
 
 			const program = Effect.gen(function* () {
 				const scraper = yield* FinalsiteScraper;
-				return yield* scraper.scrapeListings();
+				return yield* scraper.scrapeListings({
+					pageUrl: "https://www.rbbschools.net/school-board",
+				});
 			}).pipe(
 				Effect.provide(
 					FinalsiteScraperLive({
-						baseUrl: "https://www.rbbschools.net/school-board",
+						baseUrl: "https://www.rbbschools.net",
 						fetchFn: mockFetch,
 					}),
 				),
@@ -296,6 +300,26 @@ describe("FinalsiteScraper", () => {
 			const error = await Effect.runPromise(program.pipe(Effect.flip));
 			expect(error._tag).toBe("NetworkError");
 			expect(error.message).toBe("Connection refused");
+		});
+
+		it("returns NetworkError when the page address cannot be read", async () => {
+			const program = Effect.gen(function* () {
+				const scraper = yield* FinalsiteScraper;
+				return yield* scraper.scrapeListings({
+					pageUrl: "www.rbbschools.net/school-board",
+				});
+			}).pipe(
+				Effect.provide(
+					FinalsiteScraperLive({
+						baseUrl: "https://www.rbbschools.net",
+						fetchFn: async () => new Response("", { status: 200 }),
+					}),
+				),
+			);
+
+			await expect(
+				Effect.runPromise(program.pipe(Effect.flip)),
+			).resolves.toMatchObject({ _tag: "NetworkError" });
 		});
 
 		it("downloads a document by UUID", async () => {
@@ -313,7 +337,7 @@ describe("FinalsiteScraper", () => {
 			}).pipe(
 				Effect.provide(
 					FinalsiteScraperLive({
-						baseUrl: "https://www.rbbschools.net/school-board",
+						baseUrl: "https://www.rbbschools.net",
 						fetchFn: mockFetch,
 					}),
 				),

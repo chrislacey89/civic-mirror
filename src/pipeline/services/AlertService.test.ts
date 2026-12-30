@@ -42,15 +42,16 @@ describe("AlertService", () => {
 	});
 
 	describe("formatZeroResultsAlert", () => {
-		it("builds a subject and body naming the body and days", () => {
+		it("builds a subject and body naming the body, its newest meeting and the days", () => {
 			const alert = formatZeroResultsAlert({
 				bodyName: "Ellettsville Town Council",
-				daysSinceLastContent: 42,
+				newestMeeting: "2026-08-24",
+				daysAgo: 42,
 			});
 
 			expect(alert.subject).toContain("Ellettsville Town Council");
 			expect(alert.subject.toLowerCase()).toContain("no new");
-			expect(alert.body).toContain("42");
+			expect(alert.body).toContain("2026-08-24, 42 days ago");
 			expect(alert.body).toContain("Ellettsville Town Council");
 		});
 	});

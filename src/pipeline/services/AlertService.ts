@@ -75,17 +75,19 @@ function AlertServiceLive(
 
 /**
  * Builds a subject + body pair for the 30-day zero-results anomaly. The
- * orchestrator detects the anomaly by querying when the body last had new
- * content stored; this helper turns that information into an operator email.
+ * orchestrator detects the anomaly from the date of the body's newest stored
+ * meeting; this helper turns that into an operator email.
  */
 function formatZeroResultsAlert(input: {
 	bodyName: string;
-	daysSinceLastContent: number;
+	/** ISO date of the body's newest meeting on the site. */
+	newestMeeting: string;
+	daysAgo: number;
 }): AlertInput {
 	return {
 		subject: `[Civic Mirror] No new content for ${input.bodyName}`,
 		body: [
-			`${input.bodyName} has had no new documents or videos ingested in ${input.daysSinceLastContent} days.`,
+			`The newest ${input.bodyName} meeting on the site is from ${input.newestMeeting}, ${input.daysAgo} days ago.`,
 			"",
 			"This may indicate a scraper regression, a source site change, or a genuine gap in public meetings.",
 			"",

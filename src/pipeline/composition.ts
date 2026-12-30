@@ -9,6 +9,7 @@ import {
 	PIPELINE_SOURCES,
 	type PipelineSource,
 } from "#/pipeline/orchestrator.ts";
+import { formatWarningAnnotation } from "#/pipeline/runReport.ts";
 import { AlertServiceLive } from "#/pipeline/services/AlertService.ts";
 import { DramaDetectionServiceLive } from "#/pipeline/services/DramaDetectionService.ts";
 import { FinalsiteScraperLive } from "#/pipeline/services/FinalsiteScraper.ts";
@@ -121,6 +122,10 @@ const DEFAULT_BODIES: BodyConfig[] = [
 		slug: "rbb-school-board",
 		name: "Richland-Bean Blossom School Board",
 		finalsiteUrl: "https://www.rbbschools.net/school-board",
+		// Before removing this: the page lists over 150 meetings with documents,
+		// and the first run would write a paid summary for each new one (#255).
+		paused:
+			"The district's site answers automated requests with a bot challenge (HTTP 403), so its documents can't be read.",
 	},
 ];
 
@@ -192,6 +197,15 @@ function parseSourcesFlag(raw: string): SourcesFlagReading {
 	return { ok: true, sources };
 }
 
+/** Whether a real run's alerts have a key, a sender and an address. */
+function alertsAreEmailed(): boolean {
+	return (
+		readEnv("RESEND_API_KEY") !== undefined &&
+		readEnv("RESEND_FROM") !== undefined &&
+		readEnv("ALERT_EMAIL") !== undefined
+	);
+}
+
 type BuildLayersInput = { dryRun: boolean };
 
 function buildProductionLayers(input: BuildLayersInput) {
@@ -215,7 +229,8 @@ function buildProductionLayers(input: BuildLayersInput) {
 	const summaryModel = summaryModelId();
 	const geminiModelId = readEnv("GEMINI_MODEL") ?? DEFAULT_GEMINI_MODEL;
 
-	const resendApiKey = input.dryRun ? undefined : readEnv("RESEND_API_KEY");
+	const resendApiKey =
+		input.dryRun || !alertsAreEmailed() ? undefined : readEnv("RESEND_API_KEY");
 	const resendFrom =
 		readEnv("RESEND_FROM") ?? "civic-mirror@alerts.example.com";
 	const resendTo = readEnv("ALERT_EMAIL") ?? "ops@example.com";
@@ -282,16 +297,23 @@ function buildProductionLayers(input: BuildLayersInput) {
 		from: resendFrom,
 		sendFn: resendClient
 			? async ({ to, from, subject, body }) => {
-					await resendClient.emails.send({
+					// Resend resolves with `error` for a refused or undelivered
+					// request rather than throwing.
+					const { error } = await resendClient.emails.send({
 						to,
 						from,
 						subject,
 						text: body,
 					});
+					if (error) {
+						printAlert({
+							subject,
+							body: `${body}\n\nNot emailed: ${error.message}`,
+						});
+						throw new Error(error.message);
+					}
 				}
-			: async ({ subject, body }) => {
-					console.log(`[alert-stub] ${subject}\n${body}`);
-				},
+			: async (alert) => printAlert(alert),
 	});
 
 	return Layer.mergeAll(
@@ -307,7 +329,17 @@ function buildProductionLayers(input: BuildLayersInput) {
 	);
 }
 
+/** Shows an alert that is not emailed: in the log, or on a GitHub run's page. */
+function printAlert(alert: { subject: string; body: string }): void {
+	console.log(
+		process.env.GITHUB_ACTIONS === "true"
+			? formatWarningAnnotation(alert)
+			: `[alert-stub] ${alert.subject}\n${alert.body}`,
+	);
+}
+
 export {
+	alertsAreEmailed,
 	DEFAULT_BODIES,
 	DEFAULT_ROUND_CAP,
 	extractPdfText,

@@ -134,7 +134,9 @@ type StubConfig = {
 	summarizationFailsWhen?: (input: SummarizationInput) => boolean;
 	storedMeeting?: Meeting;
 	lastMeetingLookup?: MeetingDetail | null;
-	mostRecentMeetingDate?: string | null;
+	/** The body's newest stored meeting; a function is asked on every read. */
+	mostRecentMeetingDate?: string | null | (() => string | null);
+	mostRecentMeetingDateError?: DatabaseError;
 	/** What storage already holds for a `(date, session)`; nothing by default. */
 	meetingSourceState?: (key: {
 		date: string;
@@ -286,7 +288,13 @@ function buildStubLayers(config: StubConfig) {
 				});
 			}),
 		getMostRecentMeetingDate: () =>
-			Effect.sync(() => config.mostRecentMeetingDate ?? null),
+			Effect.suspend(() => {
+				if (config.mostRecentMeetingDateError) {
+					return Effect.fail(config.mostRecentMeetingDateError);
+				}
+				const newest = config.mostRecentMeetingDate ?? null;
+				return Effect.succeed(typeof newest === "function" ? newest() : newest);
+			}),
 		storeDramaAssessment: (input) =>
 			Effect.sync(() => {
 				config.log.dramaStored.push(input.meetingId);
@@ -600,7 +608,7 @@ describe("runPipeline", () => {
 		expect(log.alert[0].body).toContain("Town Council Annual Report");
 		expect(log.alert[0].body).toContain("03/15/2026");
 		expect(log.alert[0].body).not.toContain("this body was skipped");
-		expect(result).toEqual({ processed: 1, errors: 1 });
+		expect(result).toMatchObject({ processed: 1, errors: 1 });
 	});
 
 	it("holds an eGov listing whose document opens with a different date than its title and alerts instead of filing it under the title's date", async () => {
@@ -659,7 +667,7 @@ describe("runPipeline", () => {
 			"Town Council Meeting Minutes August 25, 2025",
 		);
 		expect(log.alert[0].body).toContain("2025-07-28");
-		expect(result).toEqual({ processed: 1, errors: 1 });
+		expect(result).toMatchObject({ processed: 1, errors: 1 });
 	});
 
 	it("spends the crawl delay only on the eGov listing it downloaded, not on one held for its date", async () => {
@@ -700,7 +708,7 @@ describe("runPipeline", () => {
 
 		const result = await Effect.runPromise(effect);
 
-		expect(result).toEqual({ processed: 1, errors: 1 });
+		expect(result).toMatchObject({ processed: 1, errors: 1 });
 		expect(log.egovDownload).toEqual(["https://example.com/doc/43"]);
 		expect(sleeps).toEqual([300_000]);
 	});
@@ -738,7 +746,7 @@ describe("runPipeline", () => {
 
 		// The listing failed, but only after its document was requested from
 		// the portal, so the request still has to be paced.
-		expect(result).toEqual({ processed: 0, errors: 1 });
+		expect(result).toMatchObject({ processed: 0, errors: 1 });
 		expect(log.egovDownload).toEqual(["https://example.com/doc/43"]);
 		expect(log.store).toHaveLength(0);
 		expect(sleeps).toEqual([300_000]);
@@ -909,7 +917,7 @@ describe("runPipeline", () => {
 
 		const result = await Effect.runPromise(program);
 
-		expect(result).toEqual({ processed: 0, errors: 1 });
+		expect(result).toMatchObject({ processed: 0, errors: 1 });
 		expect(log.alert).toHaveLength(1);
 		expect(log.alert[0].body).toContain("portal unreachable");
 		expect(log.alert[0].body).toContain("this body was skipped");
@@ -1240,7 +1248,7 @@ describe("runPipeline", () => {
 		expect(log.store.map((s) => s.date)).toEqual(["2026-01-20"]);
 		expect(log.alert).toHaveLength(1);
 		expect(log.alert[0].body).toContain("Sept 8, 2025");
-		expect(result).toEqual({ processed: 1, errors: 1 });
+		expect(result).toMatchObject({ processed: 1, errors: 1 });
 	});
 
 	it("holds a Finalsite listing whose type cell has no letters or digits and alerts instead of filing it under the shared session", async () => {
@@ -1290,7 +1298,7 @@ describe("runPipeline", () => {
 			"regular-meeting-6-10-pm",
 		]);
 		expect(log.alert).toHaveLength(2);
-		expect(result).toEqual({ processed: 1, errors: 2 });
+		expect(result).toMatchObject({ processed: 1, errors: 2 });
 	});
 
 	it("skips a Finalsite listing whose date cell is a month and year without alerting", async () => {
@@ -1340,7 +1348,7 @@ describe("runPipeline", () => {
 		expect(log.finalsiteDownload).toEqual(["uuid-dated"]);
 		expect(log.store.map((s) => s.date)).toEqual(["2026-01-20"]);
 		expect(log.alert).toHaveLength(0);
-		expect(result).toEqual({ processed: 1, errors: 0 });
+		expect(result).toMatchObject({ processed: 1, errors: 0 });
 	});
 
 	it("sends a zero-results alert when the body's last meeting is more than 30 days old", async () => {
@@ -1406,7 +1414,9 @@ describe("runPipeline", () => {
 
 		await Effect.runPromise(program);
 
-		expect(log.alert).toHaveLength(0);
+		expect(
+			log.alert.filter((a) => a.subject.includes("No new content")),
+		).toEqual([]);
 	});
 
 	it("processes a YouTube body by transcribing each video and storing as a meeting", async () => {
@@ -1539,7 +1549,7 @@ describe("runPipeline", () => {
 		expect(log.alert[0].body).toContain(
 			"Meeting date: not readable from the title",
 		);
-		expect(result).toEqual({ processed: 1, errors: 0 });
+		expect(result).toMatchObject({ processed: 1, errors: 0 });
 	});
 
 	it("stores the transcript and summary and counts one error when drama detection fails", async () => {
@@ -1578,7 +1588,7 @@ describe("runPipeline", () => {
 		// Transcript and summary still landed despite drama detection failure,
 		// and the run reports the assessment it could not store.
 		expect(log.store).toHaveLength(1);
-		expect(result).toEqual({ processed: 1, errors: 1 });
+		expect(result).toMatchObject({ processed: 1, errors: 1 });
 		// Operator was alerted to the drama failure.
 		expect(log.alert.some((a) => a.subject.includes("drama-detection"))).toBe(
 			true,
@@ -1960,7 +1970,7 @@ describe("runPipeline video path", () => {
 
 		const result = await Effect.runPromise(run(layers));
 
-		expect(result).toEqual({ processed: 1, errors: 0 });
+		expect(result).toMatchObject({ processed: 1, errors: 0 });
 		expect(log.storeInputs).toHaveLength(1);
 		expect(log.storeInputs[0]).toMatchObject({
 			bodySlug: "ellettsville-town-council",
@@ -2045,7 +2055,7 @@ describe("runPipeline video path", () => {
 				reason: "unrecognized-title",
 			},
 		]);
-		expect(result).toEqual({ processed: 1, errors: 0 });
+		expect(result).toMatchObject({ processed: 1, errors: 0 });
 	});
 
 	it("holds a video whose title carries only a numeric date with a null meeting date, without transcribing it", async () => {
@@ -2064,7 +2074,7 @@ describe("runPipeline video path", () => {
 		expect(log.held.map((h) => [h.reason, h.meetingDate])).toEqual([
 			["unrecognized-title", null],
 		]);
-		expect(result).toEqual({ processed: 0, errors: 0 });
+		expect(result).toMatchObject({ processed: 0, errors: 0 });
 	});
 
 	it("ignores a video dated before youtubeSince and takes one dated on it", async () => {
@@ -2089,7 +2099,7 @@ describe("runPipeline video path", () => {
 
 		expect(log.transcribe).toEqual(["first-day"]);
 		expect(log.alert).toEqual([]);
-		expect(result).toEqual({ processed: 1, errors: 0 });
+		expect(result).toMatchObject({ processed: 1, errors: 0 });
 	});
 
 	it("skips a video whose URL is already on a stored transcript before transcribing", async () => {
@@ -2106,7 +2116,7 @@ describe("runPipeline video path", () => {
 		expect(log.storeInputs.map((i) => i.session)).toEqual([
 			"budget-work-session",
 		]);
-		expect(result).toEqual({ processed: 1, errors: 0 });
+		expect(result).toMatchObject({ processed: 1, errors: 0 });
 	});
 
 	/** A meeting stored from minutes alone, before summaries recorded their sources. */
@@ -2164,7 +2174,7 @@ describe("runPipeline video path", () => {
 		expect(log.alert.map((a) => a.subject)).toEqual([
 			expect.stringContaining("signals-disagree"),
 		]);
-		expect(result).toEqual({ processed: 0, errors: 0 });
+		expect(result).toMatchObject({ processed: 0, errors: 0 });
 	});
 
 	it.each([
@@ -2250,7 +2260,7 @@ describe("runPipeline video path", () => {
 
 		const result = await Effect.runPromise(run(layers));
 
-		expect(result).toEqual({ processed: 0, errors: 1 });
+		expect(result).toMatchObject({ processed: 0, errors: 1 });
 		expect(log.held).toEqual([]);
 		expect(log.transcripts).toEqual([]);
 		expect(log.replaced).toEqual([]);
@@ -2281,7 +2291,7 @@ describe("runPipeline video path", () => {
 		);
 
 		expect(log.match).toHaveLength(3);
-		expect(result).toEqual({ processed: 0, errors: 1 });
+		expect(result).toMatchObject({ processed: 0, errors: 1 });
 	});
 
 	it("holds a video with disabled captions as no-captions when its meeting has documents, without running the check", async () => {
@@ -2303,7 +2313,7 @@ describe("runPipeline video path", () => {
 
 		expect(log.match).toEqual([]);
 		expect(log.held.map((h) => h.reason)).toEqual(["no-captions"]);
-		expect(result).toEqual({ processed: 0, errors: 0 });
+		expect(result).toMatchObject({ processed: 0, errors: 0 });
 	});
 
 	it("leaves a video unheld and untranscribed while its meeting has documents and no summary to check against", async () => {
@@ -2321,7 +2331,7 @@ describe("runPipeline video path", () => {
 		expect(log.match).toEqual([]);
 		expect(log.held).toEqual([]);
 		expect(log.transcripts).toEqual([]);
-		expect(result).toEqual({ processed: 0, errors: 0 });
+		expect(result).toMatchObject({ processed: 0, errors: 0 });
 	});
 
 	it("writes nothing on a dry run, whether the check matches or holds", async () => {
@@ -2415,7 +2425,7 @@ describe("runPipeline video path", () => {
 
 		expect(log.summarize).toEqual([]);
 		expect(log.replaced).toEqual([]);
-		expect(result).toEqual({ processed: 0, errors: 0 });
+		expect(result).toMatchObject({ processed: 0, errors: 0 });
 	});
 
 	it("holds a video as near-date before transcription when documents-only meetings lie near a title date that has no meeting", async () => {
@@ -2460,7 +2470,7 @@ describe("runPipeline video path", () => {
 		expect(one.alert.map((a) => a.subject)).toEqual([
 			expect.stringContaining("near-date"),
 		]);
-		expect(result).toEqual({ processed: 0, errors: 0 });
+		expect(result).toMatchObject({ processed: 0, errors: 0 });
 
 		// Two nearby meetings name no single candidate.
 		const two = emptyCallLog();
@@ -2500,7 +2510,7 @@ describe("runPipeline video path", () => {
 
 		expect(log.transcribe).toEqual([]);
 		expect(log.store).toEqual([]);
-		expect(result).toEqual({ processed: 0, errors: 0 });
+		expect(result).toMatchObject({ processed: 0, errors: 0 });
 	});
 
 	it("skips a held video before transcription", async () => {
@@ -2516,7 +2526,7 @@ describe("runPipeline video path", () => {
 		expect(log.transcribe).toEqual(["work"]);
 		expect(log.held).toEqual([]);
 		expect(log.alert).toEqual([]);
-		expect(result).toEqual({ processed: 1, errors: 0 });
+		expect(result).toMatchObject({ processed: 1, errors: 0 });
 	});
 
 	it("holds a video whose captions are disabled as no-captions, once, with its meeting date, and counts no error", async () => {
@@ -2553,7 +2563,7 @@ describe("runPipeline video path", () => {
 		expect(log.storeInputs.map((i) => i.session)).toEqual([
 			"budget-work-session",
 		]);
-		expect(result).toEqual({ processed: 1, errors: 0 });
+		expect(result).toMatchObject({ processed: 1, errors: 0 });
 	});
 
 	it("leaves a recently published video with disabled captions unheld and counts an error, so a later run retries it", async () => {
@@ -2584,7 +2594,7 @@ describe("runPipeline video path", () => {
 		);
 
 		expect(log.held).toEqual([]);
-		expect(result).toEqual({ processed: 0, errors: 1 });
+		expect(result).toMatchObject({ processed: 0, errors: 1 });
 		expect(log.alert).toHaveLength(1);
 		expect(log.alert[0].body).toContain(REGULAR.title);
 		expect(log.alert[0].body).toContain("retried on a later run");
@@ -2629,7 +2639,7 @@ describe("runPipeline video path", () => {
 			const { log, result } = await runAt(new Date("2025-09-02T23:59:59.999Z"));
 
 			expect(log.held).toEqual([]);
-			expect(result).toEqual({ processed: 0, errors: 1 });
+			expect(result).toMatchObject({ processed: 0, errors: 1 });
 		});
 
 		it("holds a video exactly seven days after it was published", async () => {
@@ -2644,7 +2654,7 @@ describe("runPipeline video path", () => {
 					reason: "no-captions",
 				},
 			]);
-			expect(result).toEqual({ processed: 0, errors: 0 });
+			expect(result).toMatchObject({ processed: 0, errors: 0 });
 		});
 	});
 
@@ -2667,7 +2677,7 @@ describe("runPipeline video path", () => {
 		);
 
 		expect(log.held).toEqual([]);
-		expect(result).toEqual({ processed: 0, errors: 1 });
+		expect(result).toMatchObject({ processed: 0, errors: 1 });
 	});
 
 	it("counts an error and leaves the video unheld when the caption fetch fails for any other reason", async () => {
@@ -2690,7 +2700,7 @@ describe("runPipeline video path", () => {
 		expect(log.store).toEqual([]);
 		expect(log.alert).toHaveLength(1);
 		expect(log.alert[0].subject).toContain("transcribe failed");
-		expect(result).toEqual({ processed: 0, errors: 1 });
+		expect(result).toMatchObject({ processed: 0, errors: 1 });
 	});
 
 	it("retries an ordinary caption failure up to the retry budget before counting an error", async () => {
@@ -2713,7 +2723,7 @@ describe("runPipeline video path", () => {
 		// One call plus two retries: only disabled captions skip the retries.
 		expect(log.transcribe).toEqual(["regular", "regular", "regular"]);
 		expect(log.held).toEqual([]);
-		expect(result).toEqual({ processed: 0, errors: 1 });
+		expect(result).toMatchObject({ processed: 0, errors: 1 });
 	});
 
 	it("records no hold and sends no alert on a dry run", async () => {
@@ -2747,7 +2757,7 @@ describe("runPipeline video path", () => {
 
 		expect(log.held).toEqual([]);
 		expect(log.alert).toEqual([]);
-		expect(result).toEqual({ processed: 0, errors: 0 });
+		expect(result).toMatchObject({ processed: 0, errors: 0 });
 	});
 
 	describe("holdVideoAndAlert", () => {
@@ -2876,7 +2886,7 @@ describe("runPipeline video path", () => {
 			expect(log.egovScrape).toBe(0);
 			expect(log.egovDownload).toEqual([]);
 			expect(log.transcribe).toEqual(["regular"]);
-			expect(result).toEqual({ processed: 1, errors: 0 });
+			expect(result).toMatchObject({ processed: 1, errors: 0 });
 		});
 
 		it("leaves the video path out when sources is egov", async () => {
@@ -2896,7 +2906,7 @@ describe("runPipeline video path", () => {
 
 			expect(log.egovScrape).toBe(1);
 			expect(log.youtubeList).toEqual(["PL_test"]);
-			expect(result).toEqual({ processed: 2, errors: 0 });
+			expect(result).toMatchObject({ processed: 2, errors: 0 });
 		});
 	});
 
@@ -2932,7 +2942,7 @@ describe("runPipeline video path", () => {
 
 			const result = await Effect.runPromise(run(layers));
 
-			expect(result).toEqual({ processed: 2, errors: 0 });
+			expect(result).toMatchObject({ processed: 2, errors: 0 });
 			const meetings = await db.select().from(schema.meetings).all();
 			expect(meetings.map((m) => [m.date, m.session]).sort()).toEqual([
 				["2025-08-25", ""],
@@ -2987,7 +2997,7 @@ describe("runPipeline video path", () => {
 			expect(second.transcribe).toEqual([]);
 			expect(second.summarize).toEqual([]);
 			expect(second.drama).toBe(0);
-			expect(result).toEqual({ processed: 0, errors: 0 });
+			expect(result).toMatchObject({ processed: 0, errors: 0 });
 			expect(await counts()).toEqual(afterFirst);
 		});
 
@@ -3023,7 +3033,7 @@ describe("runPipeline video path", () => {
 			expect(second.transcribe).toEqual([]);
 			expect(second.summarize).toEqual([]);
 			expect(second.dramaSourceTexts).toEqual(first.dramaSourceTexts);
-			expect(result).toEqual({ processed: 1, errors: 0 });
+			expect(result).toMatchObject({ processed: 1, errors: 0 });
 			expect(await counts()).toEqual({ ...afterFirst, drama: 1 });
 			const [meeting] = await db.select().from(schema.meetings).all();
 			const [assessment] = await db
@@ -3047,7 +3057,7 @@ describe("runPipeline video path", () => {
 			const second = emptyCallLog();
 			const result = await Effect.runPromise(run(failing(second)));
 
-			expect(result).toEqual({ processed: 0, errors: 1 });
+			expect(result).toMatchObject({ processed: 0, errors: 1 });
 			expect(
 				second.alert.filter((a) => a.subject.includes("drama-detection")),
 			).toHaveLength(1);
@@ -3103,7 +3113,7 @@ describe("runPipeline video path", () => {
 			);
 
 			expect(dry.drama).toBe(0);
-			expect(result).toEqual({ processed: 0, errors: 0 });
+			expect(result).toMatchObject({ processed: 0, errors: 0 });
 			expect(await counts()).toMatchObject({ drama: 0 });
 		});
 
@@ -3151,7 +3161,7 @@ describe("runPipeline video path", () => {
 			expect(
 				dry.alert.filter((a) => a.subject.includes("drama-detection")),
 			).toHaveLength(0);
-			expect(result).toEqual({ processed: 0, errors: 0 });
+			expect(result).toMatchObject({ processed: 0, errors: 0 });
 			expect(await counts()).toMatchObject({ drama: 0 });
 		});
 
@@ -3204,7 +3214,7 @@ describe("runPipeline video path", () => {
 
 			expect(second.log.transcribe).toEqual([]);
 			expect(holdAlerts(second.log)).toEqual([]);
-			expect(second.result).toEqual({ processed: 0, errors: 0 });
+			expect(second.result).toMatchObject({ processed: 0, errors: 0 });
 			expect(await counts()).toEqual(afterFirst);
 		});
 
@@ -3275,7 +3285,7 @@ describe("runPipeline video path", () => {
 				}),
 			});
 
-			expect(result).toEqual({ processed: 1, errors: 0 });
+			expect(result).toMatchObject({ processed: 1, errors: 0 });
 			expect(log.match[0].documentsSummary).toEqual({
 				highlights: ["h"],
 				prose: "p",
@@ -3316,7 +3326,7 @@ describe("runPipeline video path", () => {
 				dramaDetectionError: new Error("Gemini API down"),
 			});
 
-			expect(first.result).toEqual({ processed: 1, errors: 1 });
+			expect(first.result).toMatchObject({ processed: 1, errors: 1 });
 			const afterFirst = await counts();
 			expect(afterFirst).toMatchObject({ transcripts: 1, drama: 0 });
 			const stored = async () => ({
@@ -3331,7 +3341,7 @@ describe("runPipeline video path", () => {
 
 			const second = await runAgainst(db, {});
 
-			expect(second.result).toEqual({ processed: 1, errors: 0 });
+			expect(second.result).toMatchObject({ processed: 1, errors: 0 });
 			expect(second.log.transcribe).toEqual([]);
 			expect(second.log.summarize).toEqual([]);
 			expect(second.log.match).toEqual([]);
@@ -3356,7 +3366,7 @@ describe("runPipeline video path", () => {
 				},
 			});
 
-			expect(result).toEqual({ processed: 0, errors: 0 });
+			expect(result).toMatchObject({ processed: 0, errors: 0 });
 			expect(await counts()).toEqual({ ...before, held: 1 });
 			expect(await db.select().from(schema.summaries).all()).toEqual(
 				summaryBefore,
@@ -3404,7 +3414,7 @@ describe("runPipeline video path", () => {
 			expect(
 				second.log.alert.filter((a) => a.subject.includes("held")),
 			).toEqual([]);
-			expect(second.result).toEqual({ processed: 0, errors: 0 });
+			expect(second.result).toMatchObject({ processed: 0, errors: 0 });
 			expect(await counts()).toEqual(afterFirst);
 		});
 
@@ -3417,14 +3427,14 @@ describe("runPipeline video path", () => {
 				matchResult: new MeetingMatchError({ message: "model unavailable" }),
 			});
 
-			expect(first.result).toEqual({ processed: 0, errors: 1 });
+			expect(first.result).toMatchObject({ processed: 0, errors: 1 });
 			expect(await counts()).toEqual(before);
 
 			const second = await runAgainst(db, {});
 
 			expect(second.log.transcribe).toEqual(["regular"]);
 			expect(second.log.match).toHaveLength(1);
-			expect(second.result).toEqual({ processed: 1, errors: 0 });
+			expect(second.result).toMatchObject({ processed: 1, errors: 0 });
 			expect(await counts()).toEqual({ ...before, transcripts: 1, drama: 1 });
 		});
 
@@ -3436,7 +3446,7 @@ describe("runPipeline video path", () => {
 				summarizationFailsWhen: (input) => input.sources.length > 1,
 			});
 
-			expect(first.result).toEqual({ processed: 0, errors: 1 });
+			expect(first.result).toMatchObject({ processed: 0, errors: 1 });
 			expect(await counts()).toEqual({
 				meetings: 1,
 				summaries: 1,
@@ -3470,7 +3480,7 @@ describe("runPipeline video path", () => {
 				summarizationFailsWhen: (input) => input.sources.length > 1,
 			});
 
-			expect(result).toEqual({ processed: 0, errors: 1 });
+			expect(result).toMatchObject({ processed: 0, errors: 1 });
 			expect(await db.select().from(schema.transcripts).all()).toHaveLength(1);
 			const [stale] = await db.select().from(schema.summaries).all();
 			expect(stale.prose).toBe("p");
@@ -3531,7 +3541,7 @@ describe("runPipeline video path", () => {
 			});
 
 			expect(log.transcribe).toEqual([]);
-			expect(result).toEqual({ processed: 0, errors: 0 });
+			expect(result).toMatchObject({ processed: 0, errors: 0 });
 			expect(await counts()).toEqual({ ...before, held: 1 });
 			const [held] = await db.select().from(schema.heldVideos).all();
 			expect(held).toMatchObject({
@@ -3553,7 +3563,7 @@ describe("runPipeline video path", () => {
 
 			const { log, result } = await runAgainst(db, {});
 
-			expect(result).toEqual({ processed: 1, errors: 0 });
+			expect(result).toMatchObject({ processed: 1, errors: 0 });
 			expect(log.match).toHaveLength(1);
 			expect(await counts()).toMatchObject({ meetings: 2, held: 0 });
 			const transcripts = await db.select().from(schema.transcripts).all();
@@ -3568,7 +3578,7 @@ describe("runPipeline video path", () => {
 
 			expect(log.transcribe).toEqual(["regular"]);
 			expect(log.match).toEqual([]);
-			expect(result).toEqual({ processed: 1, errors: 0 });
+			expect(result).toMatchObject({ processed: 1, errors: 0 });
 			expect(await counts()).toEqual({
 				meetings: 2,
 				summaries: 2,
@@ -4481,7 +4491,7 @@ describe("runPipeline document regeneration", () => {
 		expect(log.store).toEqual([]);
 		expect(log.alert).toHaveLength(1);
 		expect(log.alert[0].body).toContain("2025-04-28");
-		expect(result).toEqual({ processed: 0, errors: 1 });
+		expect(result).toMatchObject({ processed: 0, errors: 1 });
 		expect(await rows()).toEqual(before);
 	});
 
@@ -4498,7 +4508,7 @@ describe("runPipeline document regeneration", () => {
 
 			expect(log.egovDownload).toEqual([]);
 			expect(sleeps).toEqual([]);
-			expect(result).toEqual({ processed: 0, errors: 0 });
+			expect(result).toMatchObject({ processed: 0, errors: 0 });
 			expect(await rows()).toEqual(before);
 		});
 
@@ -4513,7 +4523,7 @@ describe("runPipeline document regeneration", () => {
 
 			expect(log.egovDownload).toEqual([MINUTES.downloadUrl]);
 			expect(sleeps).toEqual([300_000]);
-			expect(result).toEqual({ processed: 1, errors: 0 });
+			expect(result).toMatchObject({ processed: 1, errors: 0 });
 			expect((await rows()).documents.map((d) => d.sourceUrl)).toEqual([
 				AGENDA.downloadUrl,
 				MINUTES.downloadUrl,
@@ -4711,7 +4721,7 @@ describe("runPipeline document regeneration", () => {
 				summarizationResult: REGENERATED,
 			});
 
-			expect(result).toEqual({ processed: 1, errors: 0 });
+			expect(result).toMatchObject({ processed: 1, errors: 0 });
 			expect(log.match).toHaveLength(1);
 			expect(log.match[0].transcriptSummary).toEqual(FROM_VIDEO);
 			expect(log.match[0].documentsSummary).toMatchObject({
@@ -4751,7 +4761,7 @@ describe("runPipeline document regeneration", () => {
 				matchResult: HOLD,
 			});
 
-			expect(result).toEqual({ processed: 1, errors: 0 });
+			expect(result).toMatchObject({ processed: 1, errors: 0 });
 			// The documents' own summary is the one stored; nothing is rebuilt.
 			expect(log.summarize.map((c) => c.sources.map((s) => s.kind))).toEqual([
 				["documents"],
@@ -4877,7 +4887,7 @@ describe("runPipeline document regeneration", () => {
 
 			const first = await run(config);
 
-			expect(first.result).toEqual({ processed: 0, errors: 1 });
+			expect(first.result).toMatchObject({ processed: 0, errors: 1 });
 			expect({ ...(await rows()), ...(await videoRows(db)) }).toEqual(before);
 			expect(before.documents).toEqual([]);
 			expect(before.held).toEqual([]);
@@ -5098,7 +5108,7 @@ describe("runPipeline document regeneration", () => {
 					BOARD,
 				);
 
-				expect(result).toEqual({ processed: 1, errors: 0 });
+				expect(result).toMatchObject({ processed: 1, errors: 0 });
 				expect(log.match).toHaveLength(1);
 				const after = await rows();
 				expect(after.documents.map((d) => d.meetingId)).toEqual([meetingId]);
@@ -5176,7 +5186,7 @@ describe("runPipeline document regeneration", () => {
 					BOARD,
 				);
 
-				expect(result).toEqual({ processed: 1, errors: 0 });
+				expect(result).toMatchObject({ processed: 1, errors: 0 });
 				const after = await rows();
 				expect(after.documents.map((d) => d.meetingId)).toEqual([meetingId]);
 				expect(after.summaries).toHaveLength(1);
@@ -5306,5 +5316,171 @@ describe("a summary held by the pre-publish check", () => {
 		);
 		const summaries = await db.select().from(schema.summaries).all();
 		expect(summaries.map((s) => s.status)).toEqual(["held"]);
+	});
+});
+
+describe("runPipeline body reports", () => {
+	const NOW = new Date("2026-04-10T00:00:00Z");
+	const EGOV_BODY = {
+		slug: "town-council",
+		name: "Town Council",
+		egovSearchType: "12",
+		egovTitlePattern: /^Town Council/i,
+	};
+	const SCHOOL_BODY = {
+		slug: "school-board",
+		name: "School Board",
+		finalsiteUrl: "https://example.com/school-board",
+	};
+
+	/** A row the town council's title pattern leaves alone. */
+	const OTHER_BODY_LISTING: EgovDocumentListing = {
+		id: 2,
+		title: "Reorganization Board Meeting April 1, 2026",
+		date: "04/02/2026",
+		meetingDate: "2026-04-01",
+		documentType: "minutes",
+		downloadUrl: "https://example.com/doc/2",
+	};
+
+	function run(
+		stubs: StubConfig,
+		overrides: Partial<Parameters<typeof runPipeline>[0]> = {},
+	) {
+		return Effect.runPromise(
+			runPipeline({
+				bodies: [EGOV_BODY],
+				crawlDelayMs: 0,
+				youtubeDelayMs: 0,
+				networkRetry: { attempts: 0, baseDelayMs: 0 },
+				llmRetry: { attempts: 0, baseDelayMs: 0 },
+				extractPdfText: async () => ({ text: "text", method: "text-layer" }),
+				dryRun: false,
+				now: NOW,
+				...overrides,
+			}).pipe(Effect.provide(buildStubLayers(stubs))),
+		);
+	}
+
+	it("counts a listing page with no rows as an error and alerts", async () => {
+		const log = emptyCallLog();
+
+		const result = await run(
+			{ log, finalsiteListings: [] },
+			{ bodies: [SCHOOL_BODY] },
+		);
+
+		expect(result.errors).toBe(1);
+		expect(log.alert.map((a) => a.subject)).toEqual([
+			"[Civic Mirror] scrape failed for School Board",
+		]);
+		expect(log.alert[0].body).toContain("no rows");
+	});
+
+	it("measures a body's newest meeting after the import, so a run that catches up is not stale", async () => {
+		const log = emptyCallLog();
+
+		const result = await run({
+			log,
+			egovListings: [
+				{
+					id: 1,
+					title: "Town Council Meeting Minutes April 6, 2026",
+					date: "04/08/2026",
+					meetingDate: "2026-04-06",
+					documentType: "minutes",
+					downloadUrl: "https://example.com/doc/1",
+				},
+			],
+			mostRecentMeetingDate: () => log.store.at(-1)?.date ?? "2026-01-01",
+		});
+
+		expect(result.bodies).toEqual([
+			{
+				slug: "town-council",
+				name: "Town Council",
+				outcome: "ran",
+				processed: 1,
+				errors: 0,
+				content: { kind: "current", newestMeeting: "2026-04-06", daysAgo: 4 },
+			},
+		]);
+		expect(log.alert).toEqual([]);
+	});
+
+	it("counts a newest-meeting read that fails as an error, not as a body with no meetings", async () => {
+		const log = emptyCallLog();
+
+		const result = await run({
+			log,
+			egovListings: [OTHER_BODY_LISTING],
+			mostRecentMeetingDateError: new DatabaseError({
+				operation: "getMostRecentMeetingDate",
+				message: "connection lost",
+			}),
+		});
+
+		expect(result.errors).toBe(1);
+		expect(result.bodies).toMatchObject([
+			{ errors: 1, content: { kind: "unknown" } },
+		]);
+		expect(log.alert[0].body).toContain("connection lost");
+	});
+
+	it("counts a newest-meeting date that cannot be read as an error, and alerts with the date", async () => {
+		const log = emptyCallLog();
+
+		const result = await run({
+			log,
+			egovListings: [OTHER_BODY_LISTING],
+			mostRecentMeetingDate: "2025-09-2025",
+		});
+
+		expect(result.errors).toBe(1);
+		expect(result.bodies).toMatchObject([
+			{ errors: 1, content: { kind: "unknown" } },
+		]);
+		expect(log.alert.map((a) => a.subject)).toEqual([
+			"[Civic Mirror] staleness check failed for Town Council",
+		]);
+		expect(log.alert[0].body).toContain("2025-09-2025");
+	});
+
+	it("reports a body with no stored meeting as never imported, without an error", async () => {
+		const result = await run({
+			log: emptyCallLog(),
+			egovListings: [OTHER_BODY_LISTING],
+		});
+
+		expect(result.errors).toBe(0);
+		expect(result.bodies).toMatchObject([{ content: { kind: "never" } }]);
+	});
+
+	it("skips a paused body: no request, no alert, and its reason in the report", async () => {
+		const log = emptyCallLog();
+
+		const result = await run(
+			{ log, mostRecentMeetingDate: "2025-01-01" },
+			{
+				bodies: [
+					{ ...SCHOOL_BODY, paused: "The site refuses automated requests." },
+				],
+			},
+		);
+
+		expect(log.finalsiteScrape).toBe(0);
+		expect(log.alert).toEqual([]);
+		expect(result).toEqual({
+			processed: 0,
+			errors: 0,
+			bodies: [
+				{
+					slug: "school-board",
+					name: "School Board",
+					outcome: "paused",
+					reason: "The site refuses automated requests.",
+				},
+			],
+		});
 	});
 });

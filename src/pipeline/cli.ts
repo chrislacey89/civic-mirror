@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { config as loadDotenv } from "dotenv";
@@ -12,6 +12,7 @@ import { resolveDatabaseUrl } from "#/db/database-url.ts";
 import { auditSummaries, formatAuditLine } from "#/pipeline/audit.ts";
 import { CHECK_IDS, type CheckId } from "#/pipeline/checks/types.ts";
 import {
+	alertsAreEmailed,
 	buildProductionLayers,
 	DEFAULT_BODIES,
 	extractPdfText,
@@ -38,6 +39,7 @@ import {
 	describeRecheck,
 	previewMeetingRecheck,
 } from "#/pipeline/rewrite.ts";
+import { formatRunSummary, runFailure } from "#/pipeline/runReport.ts";
 import { StorageService } from "#/pipeline/services/StorageService.ts";
 import {
 	describeRelease,
@@ -148,6 +150,23 @@ const runCommand = Command.make(
 			yield* Console.log(
 				`[pipeline] done: processed=${result.processed} errors=${result.errors}`,
 			);
+
+			const failure = runFailure({ result, dryRun });
+			const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+			if (summaryFile) {
+				appendFileSync(
+					summaryFile,
+					formatRunSummary({
+						result,
+						failure,
+						alertsEmailed: alertsAreEmailed(),
+					}),
+				);
+			}
+			// Failing here is what makes the scheduled job fail, and GitHub notify.
+			if (failure) {
+				return yield* Effect.fail(new Error(`Run failed: ${failure}`));
+			}
 		}),
 );
 
@@ -248,7 +267,7 @@ const listBodiesCommand = Command.make("list-bodies", {}, () =>
 			if (body.finalsiteUrl) sources.push(`finalsite`);
 			if (body.youtubePlaylistId) sources.push(`youtube`);
 			yield* Console.log(
-				`  ${body.slug.padEnd(40)} ${body.name} [${sources.join(", ")}]`,
+				`  ${body.slug.padEnd(40)} ${body.name} [${sources.join(", ")}]${body.paused ? ` — paused: ${body.paused}` : ""}`,
 			);
 		}
 	}),
