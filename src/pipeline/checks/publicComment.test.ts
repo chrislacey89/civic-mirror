@@ -791,3 +791,44 @@ describe("publicCommentCheck on a heading word a wrapped sentence leaves on its 
 		).toBe("unchecked");
 	});
 });
+
+describe("publicCommentCheck on a public-comment heading with a qualifier", () => {
+	const a5 = (minutes: string) =>
+		publicCommentCheck.run(
+			draftOf("Ada Lovelace asked about flooding."),
+			contextOf(minutes),
+		).A5?.outcome;
+
+	it.each([
+		"Public Comment on Agenda Items",
+		"Public Comment - Agenda Items",
+		"Public Comment Period",
+		"Public Comments on Non-Agenda Items",
+		"Public Comment (Agenda Items Only)",
+		"PUBLIC COMMENT PERIOD:",
+		"3. Public Input Session",
+	])("fails a resident named under %j beside a section it can read", (heading) => {
+		for (const other of [
+			"Public Comment\nBo Reed spoke.",
+			"Public Comment - None",
+		]) {
+			expect(
+				a5(
+					`${other}\nNew Business\n${heading}\nAda Lovelace asked about flooding.\nNew Business`,
+				),
+			).toBe("fail");
+		}
+	});
+
+	it.each([
+		"public comment period.",
+		"public comment on agenda items",
+		"Public Comment Period.",
+		"The Public Comment Period",
+		"Public comment period closed",
+	])("does not read %j as a heading that clears a name elsewhere", (line) => {
+		expect(a5(`Ada Lovelace was hired.\n${line}\nBo Reed spoke.`)).toBe(
+			"unchecked",
+		);
+	});
+});

@@ -10,22 +10,31 @@ import type { CheckContext, CodeCheck, WriteUp } from "./types.ts";
 const BEFORE_HEADING = String.raw`^(?:[^\p{L}\n]{0,4}|\p{L}{1,2} |\d{1,2}[.)]? )?`;
 const AFTER_HEADING = String.raw`(?:[^\p{L}\n]*(?:none|\([^)]*\))?[^\p{L}\n]*)?$`;
 
-function heading(names: readonly string[]): RegExp {
+function heading(names: readonly string[], qualifier = ""): RegExp {
 	return new RegExp(
-		`${BEFORE_HEADING}(?:${names.join("|")})${AFTER_HEADING}`,
+		`${BEFORE_HEADING}(?:${names.join("|")})${qualifier}${AFTER_HEADING}`,
 		"iu",
 	);
 }
 
-/** A line that heads the public-comment section, as the minutes print it. */
-const SECTION_HEADING = heading([
+const SECTION_NAMES = [
 	"privilege of the floor",
 	"public comments?",
 	"citizens?'? comments?",
 	"public input",
 	"public participation",
 	"comments? from the public",
-]);
+];
+
+/**
+ * The words that may follow a section's name on its heading line ("Period",
+ * "- Agenda Items"). They are listed one by one because a heading line is left
+ * out of the section: any other words might name someone.
+ */
+const QUALIFIER = String.raw`(?:[^\p{L}\n]+(?:period|session|portion|(?:(?:on|regarding) )?(?:non[- ]?)?agenda items?(?: only)?)){1,2}`;
+
+const SECTION_HEADING = heading(SECTION_NAMES);
+const QUALIFIED_SECTION_HEADING = heading(SECTION_NAMES, QUALIFIER);
 
 /**
  * A line that reads as the heading of the section after public comment. Any
@@ -65,7 +74,7 @@ const NEXT_HEADING = heading([
 export function publicCommentSection(documentsText: string): string | null {
 	const lines = documentsText.split(/\r?\n/).map((line) => line.trim());
 	const starts = lines.flatMap((line, index) =>
-		SECTION_HEADING.test(line) ? [index] : [],
+		headsSection(line) ? [index] : [],
 	);
 	const sections = starts.map((start) => {
 		const rest = lines.slice(start + 1);
@@ -87,7 +96,7 @@ export function publicCommentSection(documentsText: string): string | null {
  * the end of a wrapped sentence, so the section runs on past it.
  */
 function closesSection(line: string): boolean {
-	if (SECTION_HEADING.test(line)) return true;
+	if (headsSection(line)) return true;
 	return readsAsHeading(line) && !/\p{L}.*\p{N}|\.$/u.test(line);
 }
 
@@ -97,8 +106,19 @@ function closesSection(line: string): boolean {
  */
 function readsAsHeading(line: string): boolean {
 	return (
+		headsSection(line) || (NEXT_HEADING.test(line) && !/^\p{Ll}/u.test(line))
+	);
+}
+
+/**
+ * Whether a line heads a public-comment section, as the minutes print it. A
+ * qualified name that opens in lowercase or ends in a full stop reads as part
+ * of a sentence ("public comment period.").
+ */
+function headsSection(line: string): boolean {
+	return (
 		SECTION_HEADING.test(line) ||
-		(NEXT_HEADING.test(line) && !/^\p{Ll}/u.test(line))
+		(QUALIFIED_SECTION_HEADING.test(line) && !/^\p{Ll}|\.$/u.test(line))
 	);
 }
 
