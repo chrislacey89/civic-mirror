@@ -441,6 +441,37 @@ describe("figuresCheck", () => {
 			});
 
 			it.each([
+				["Thirty-first of July", "30"],
+				["thirty first of July", "30"],
+				["Forty-Second Street", "40"],
+				["twenty-first century plan", "20"],
+				["The thirty-second annual fair", "30"],
+				["The thirty-second annual fair", "32"],
+				["One hundred and twenty-fifth anniversary", "120"],
+				["One hundred and twenty-fifth anniversary", "100"],
+				["the hundred and first meeting", "100"],
+				["the one thousand and twelfth permit", "1,000"],
+				["the two hundredth anniversary", "2"],
+				["the five thousandth visitor", "5"],
+				["the twenty millionth rider", "20"],
+			])("reads no part of an ordinal as a count: %j", (text, part) => {
+				expect(a1(`It counted ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["two first responders", "2"],
+				["the first twenty members", "20"],
+				["On the thirty-first, five members left", "5"],
+				["thirty members, second reading", "30"],
+			])("reads a count beside an ordinal: %j", (text, whole) => {
+				expect(a1(`It counted ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it.each([
 				["A million two dollars", "$1 million"],
 				["A million two dollars", "$1,000,002"],
 				["Two million five dollars", "$2 million"],

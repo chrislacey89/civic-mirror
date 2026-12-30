@@ -9,7 +9,8 @@
  * Nothing is read either from an amount that opens on "hundred" or a scale
  * ("another hundred and fifty thousand"), whose size is not said, or from
  * one clipped to a digit after "million" or "billion" ("a million two"),
- * which can mean 1.2 million.
+ * which can mean 1.2 million, or from an ordinal ("thirty-first", "a hundred
+ * and twentieth"), which counts nothing.
  *
  * After its last scale a number goes on only with hundreds, so "five
  * thousand and two members" gives 5,000 and 2.
@@ -18,7 +19,7 @@ export function spelledValues(text: string): bigint[] {
 	const readable = text
 		.replace(EVERYDAY_PHRASE, "|")
 		.replace(NUMBER_WORDS, (run) =>
-			FRACTION.test(run) || CLIPPED.test(run) ? "|" : run,
+			FRACTION.test(run) || CLIPPED.test(run) || ORDINAL.test(run) ? "|" : run,
 		)
 		.replace(HEADLESS_AMOUNT, "|");
 	return [...readable.matchAll(SPELLED_NUMBER)].map(
@@ -113,6 +114,17 @@ const GAP = String.raw`(?:\s+|[-‐‑]\s*)`;
 const PART =
 	"(?:quarter|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|sixteenth|twentieth|hundredth|thousandth)";
 
+/** The ordinals that can end a number after its tens: "thirty-first". */
+const UNIT_ORDINAL =
+	"(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)";
+
+/** The other ordinals under a hundred: "a hundred and twelfth". */
+const HIGHER_ORDINAL =
+	"(?:tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth|fortieth|fiftieth|sixtieth|seventieth|eightieth|ninetieth)";
+
+/** The ordinals any number can multiply: "two hundredth". */
+const SCALE_ORDINAL = `(?:${["hundred", ...SCALES.keys()].join("|")})th`;
+
 /**
  * "Point" or "half" where it is part of no number: "at this point five
  * residents spoke", "split in half two ways". A bare "point five million" is
@@ -139,6 +151,12 @@ const FRACTION = new RegExp(
 	"i",
 );
 
+/**
+ * What makes a run end in an ordinal. A small number takes no ordinal under a
+ * hundred after it, so "two first responders" still gives its two.
+ */
+const ORDINAL = ordinalPattern();
+
 /** A lone digit straight after "million" or "billion", with nothing after. */
 const CLIPPED = new RegExp(
 	String.raw`\b(?:million|billion)${GAP}(?:${[...ONES.keys()].join("|")})\b(?!${GAP}(?:hundred|${[...SCALES.keys()].join("|")})\b)`,
@@ -151,6 +169,16 @@ const CLIPPED = new RegExp(
  */
 const HEADLESS_AMOUNT = headlessAmountPattern();
 
+function ordinalPattern(): RegExp {
+	const tens = `(?:${[...TENS.keys()].join("|")})`;
+	const scale = `(?:hundred|${[...SCALES.keys()].join("|")})`;
+	const number = `(?:${[...SMALL_NUMBERS.keys()].join("|")}|${scale})`;
+	return new RegExp(
+		String.raw`\b(?:${tens}${GAP}${UNIT_ORDINAL}|${number}${GAP}${SCALE_ORDINAL}|${scale}${GAP}(?:and${GAP})?(?:${UNIT_ORDINAL}|${HIGHER_ORDINAL}))\b`,
+		"i",
+	);
+}
+
 function headlessAmountPattern(): RegExp {
 	const scale = `(?:hundred|${[...SCALES.keys()].join("|")})`;
 	const before = `(?:${[...SMALL_NUMBERS.keys()].join("|")}|${scale})`;
@@ -160,7 +188,10 @@ function headlessAmountPattern(): RegExp {
 	);
 }
 
-/** One word of a run: a number, part of a fraction, or a word that joins them. */
+/**
+ * One word of a run: a number, an ordinal, part of a fraction, or a word that
+ * joins them.
+ */
 function numberWord(): string {
 	return String.raw`(?:${[
 		...SMALL_NUMBERS.keys(),
@@ -174,6 +205,9 @@ function numberWord(): string {
 		"half",
 		"halves",
 		`${PART}s?`,
+		UNIT_ORDINAL,
+		HIGHER_ORDINAL,
+		SCALE_ORDINAL,
 	].join("|")})\b`;
 }
 
