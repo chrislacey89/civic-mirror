@@ -69,19 +69,25 @@ function blanked(text: string, patterns: readonly RegExp[]): string {
 	);
 }
 
+/** A whole figure; an ordinal ("40th") states a place and counts nothing. */
+type WholeFigure = WrittenFigure & { isOrdinal: boolean };
+
+const ORDINAL_SUFFIX = /^(?:st|nd|rd|th)\b/i;
+
 /**
  * The figures `text` writes as whole tokens. A number joined to letters
  * ("JD460") or to another number ("fpaa-215.10") is a garbled token, and a
- * figure inside one is not read; an ordinal suffix ("40th") is allowed.
+ * figure inside one is not read; an ordinal suffix is allowed and noted.
  */
-function wholeFigures(text: string): WrittenFigure[] {
-	return figuresIn(text).filter((figure) => {
+function wholeFigures(text: string): WholeFigure[] {
+	return figuresIn(text).flatMap((figure) => {
 		const before = text[figure.index - 1] ?? " ";
 		const after = text.slice(figure.index + figure.text.length);
-		return (
+		const isOrdinal = ORDINAL_SUFFIX.test(after);
+		const isWhole =
 			!/[\p{L}\d.\-/]/u.test(before) &&
-			(!/^[\p{L}\d]/u.test(after) || /^(?:st|nd|rd|th)\b/i.test(after))
-		);
+			(isOrdinal || !/^[\p{L}\d]/u.test(after));
+		return isWhole ? [{ ...figure, isOrdinal }] : [];
 	});
 }
 
@@ -116,7 +122,7 @@ function sentencesOfDraft(draft: WriteUp): Sentence[] {
 	);
 }
 
-type StatedFigure = { figure: WrittenFigure; sentence: string };
+type StatedFigure = { figure: WholeFigure; sentence: string };
 
 function statedFigures(draft: WriteUp): StatedFigure[] {
 	return sentencesOfDraft(draft).flatMap(({ sentence }) =>
@@ -201,21 +207,29 @@ function tallyFinding(
 }
 
 /**
- * The value of every figure the sources write as a whole token, or spell
- * out. A written figure that is only part of a fraction gives none.
+ * Whether a source grounds a figure the draft states. The sources ground the
+ * value of every figure they write as a whole token, or spell out. A written
+ * figure that is only part of a fraction grounds nothing, and a written
+ * ordinal grounds only an ordinal: "the 32nd fair" states no 32 of anything.
  */
-function sourceValues(ctx: CheckContext): Set<bigint> {
-	return new Set(
-		ctx.input.sources.flatMap((source) => [
-			...wholeFigures(source.text)
-				.filter(
-					({ index, text }) =>
-						!isPartOfFraction(source.text, index, index + text.length),
-				)
-				.map((figure) => figure.value),
-			...spelledValues(source.text),
-		]),
+function groundingIn(ctx: CheckContext): (figure: WholeFigure) => boolean {
+	const written = ctx.input.sources.flatMap((source) =>
+		wholeFigures(source.text).filter(
+			({ index, text }) =>
+				!isPartOfFraction(source.text, index, index + text.length),
+		),
 	);
+	const amounts = new Set([
+		...written
+			.filter(({ isOrdinal }) => !isOrdinal)
+			.map((figure) => figure.value),
+		...ctx.input.sources.flatMap((source) => spelledValues(source.text)),
+	]);
+	const ordinals = new Set(
+		written.filter(({ isOrdinal }) => isOrdinal).map((figure) => figure.value),
+	);
+	return ({ value, isOrdinal }) =>
+		amounts.has(value) || (isOrdinal && ordinals.has(value));
 }
 
 /** Every figure the sources write as a whole token. */
@@ -466,11 +480,11 @@ export function failOrPass(
  * can pass A1 by dropping figures, so this is kept per round to show it.
  */
 export function groundedFigureCount(draft: WriteUp, ctx: CheckContext): number {
-	const grounded = sourceValues(ctx);
+	const isGrounded = groundingIn(ctx);
 	return new Set(
 		statedFigures(draft)
-			.map(({ figure }) => figure.value)
-			.filter((value) => grounded.has(value)),
+			.filter(({ figure }) => isGrounded(figure))
+			.map(({ figure }) => figure.value),
 	).size;
 }
 
@@ -489,12 +503,10 @@ export const LEDGER_FIGURE_RULE =
 export const figuresCheck: CodeCheck = {
 	owns: ["A1", "G1", "G4"],
 	run: (draft, ctx) => {
-		const grounded = sourceValues(ctx);
+		const isGrounded = groundingIn(ctx);
 		const written = sourceFigures(ctx);
 		const stated = statedFigures(draft);
-		const ungrounded = stated.filter(
-			({ figure }) => !grounded.has(figure.value),
-		);
+		const ungrounded = stated.filter(({ figure }) => !isGrounded(figure));
 		const tallies = statedTallies(draft).map((tally) =>
 			tallyFinding(tally, ctx),
 		);

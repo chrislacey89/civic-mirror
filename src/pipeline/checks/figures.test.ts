@@ -471,6 +471,32 @@ describe("figuresCheck", () => {
 			});
 
 			it.each([
+				["32 residents attended.", "Welcome to the 32nd annual fair."],
+				["It cost $5.", "The 5th item was tabled."],
+				["It drew 1,000 riders.", "Crowning the 1,000TH rider."],
+				["Turnout was 41.", "The 41st session and the 2nd reading."],
+			])("grounds no count or amount from a digit ordinal: %j", (prose, text) => {
+				expect(a1(prose, documents(text))).toMatchObject({ outcome: "fail" });
+			});
+
+			it.each([
+				["The 32nd annual fair opened.", "Welcome to the 32nd annual fair."],
+				["The fair turned 32nd.", "The 32ND annual fair."],
+				["It was the 3rd reading.", "Third reading. Ordinance in 3rd reading."],
+				["32 residents attended the 32nd fair.", "32 residents, 32nd fair."],
+			])("grounds a digit ordinal or a count the source writes: %j", (prose, text) => {
+				expect(a1(prose, documents(text))).toEqual({ outcome: "pass" });
+			});
+
+			it("counts no figure grounded only by a digit ordinal", () => {
+				const ctx = contextOf([documents("The 32nd annual fair.")]);
+				expect(
+					groundedFigureCount(draftOf("32 residents attended."), ctx),
+				).toBe(0);
+				expect(groundedFigureCount(draftOf("The 32nd fair."), ctx)).toBe(1);
+			});
+
+			it.each([
 				["A million two dollars", "$1 million"],
 				["A million two dollars", "$1,000,002"],
 				["Two million five dollars", "$2 million"],
