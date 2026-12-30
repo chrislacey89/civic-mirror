@@ -111,7 +111,7 @@ describe("formatRunSummary", () => {
 		const input = { result: resultOf(CURRENT), failure: null };
 
 		expect(formatRunSummary({ ...input, alertsEmailed: false })).toContain(
-			"Alerts are not emailed: `RESEND_API_KEY` and `ALERT_EMAIL` are not both set.",
+			"Alerts are not emailed: `RESEND_API_KEY`, `RESEND_FROM` and `ALERT_EMAIL` are not all set.",
 		);
 		expect(formatRunSummary({ ...input, alertsEmailed: true })).not.toContain(
 			"RESEND_API_KEY",

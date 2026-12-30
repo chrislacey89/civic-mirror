@@ -21,7 +21,7 @@ The weekly pipeline is set up for four of them: the Ellettsville Town Council, t
 3. **Summarize.** Claude turns each meeting into highlights, a prose summary, and structured fiscal decisions.
 4. **Publish.** Results land in a Turso (libSQL) database and are served by a TanStack Start app.
 
-A GitHub Actions workflow runs the pipeline every Sunday. The run fails when a source errors, and when a body has no meeting from the last 30 days. Its page on GitHub shows a row for each body, and any alerts as warnings. GitHub notifies the account that owns the schedule, if that account has Actions notifications on. With `RESEND_API_KEY` and `ALERT_EMAIL` set, alerts are emailed through Resend instead of shown as warnings.
+A GitHub Actions workflow runs the pipeline every Sunday. The run fails when a source errors, and when a body has no meeting from the last 30 days. Its page on GitHub shows a row for each body, and any alerts as warnings. GitHub notifies the account that owns the schedule, if that account has Actions notifications on. With `RESEND_API_KEY`, `RESEND_FROM` and `ALERT_EMAIL` set, alerts are emailed through Resend instead of shown as warnings; an alert Resend does not accept is still shown as one.
 
 **Being honest about limits.** Figures that came from OCR carry a small `?` badge. Meetings whose documents couldn't be extracted show only a link to the source PDF. Civic Mirror is a starting point for an informed resident, not a replacement for the minutes.
 

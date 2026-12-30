@@ -46,9 +46,9 @@ jobs:
       # Secrets are scoped to this step alone, not the job, so `pnpm install`
       # and any postinstall script cannot read the production DB token.
       # YOUTUBE_API_KEY may be unset: the pipeline falls back to a
-      # `missing-key` YouTube key. RESEND_API_KEY / ALERT_EMAIL may be unset:
-      # alerts then show as warnings on this run's page instead of being
-      # emailed, and the job's own failure is what notifies anyone.
+      # `missing-key` YouTube key. RESEND_API_KEY / RESEND_FROM / ALERT_EMAIL
+      # may be unset: alerts then show as warnings on this run's page instead of
+      # being emailed, and the job's own failure is what notifies anyone.
       # Unset repository variables resolve to empty strings, which
       # composition.ts treats as unset.
       #

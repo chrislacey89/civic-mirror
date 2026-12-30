@@ -197,10 +197,11 @@ function parseSourcesFlag(raw: string): SourcesFlagReading {
 	return { ok: true, sources };
 }
 
-/** Whether a real run's alerts have both a key to send with and an address. */
+/** Whether a real run's alerts have a key, a sender and an address. */
 function alertsAreEmailed(): boolean {
 	return (
 		readEnv("RESEND_API_KEY") !== undefined &&
+		readEnv("RESEND_FROM") !== undefined &&
 		readEnv("ALERT_EMAIL") !== undefined
 	);
 }
@@ -296,20 +297,23 @@ function buildProductionLayers(input: BuildLayersInput) {
 		from: resendFrom,
 		sendFn: resendClient
 			? async ({ to, from, subject, body }) => {
-					await resendClient.emails.send({
+					// Resend resolves with `error` for a refused or undelivered
+					// request rather than throwing.
+					const { error } = await resendClient.emails.send({
 						to,
 						from,
 						subject,
 						text: body,
 					});
+					if (error) {
+						printAlert({
+							subject,
+							body: `${body}\n\nNot emailed: ${error.message}`,
+						});
+						throw new Error(error.message);
+					}
 				}
-			: async (alert) => {
-					console.log(
-						process.env.GITHUB_ACTIONS === "true"
-							? formatWarningAnnotation(alert)
-							: `[alert-stub] ${alert.subject}\n${alert.body}`,
-					);
-				},
+			: async (alert) => printAlert(alert),
 	});
 
 	return Layer.mergeAll(
@@ -322,6 +326,15 @@ function buildProductionLayers(input: BuildLayersInput) {
 		dramaDetection,
 		storage,
 		alert,
+	);
+}
+
+/** Shows an alert that is not emailed: in the log, or on a GitHub run's page. */
+function printAlert(alert: { subject: string; body: string }): void {
+	console.log(
+		process.env.GITHUB_ACTIONS === "true"
+			? formatWarningAnnotation(alert)
+			: `[alert-stub] ${alert.subject}\n${alert.body}`,
 	);
 }
 

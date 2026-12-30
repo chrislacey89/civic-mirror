@@ -68,7 +68,7 @@ function formatRunSummary(input: RunSummaryInput): string {
 	];
 	if (!input.alertsEmailed) {
 		lines.push(
-			"Alerts are not emailed: `RESEND_API_KEY` and `ALERT_EMAIL` are not both set. This page and the run's status are the only notice.",
+			"Alerts are not emailed: `RESEND_API_KEY`, `RESEND_FROM` and `ALERT_EMAIL` are not all set. This page and the run's status are the only notice.",
 			"",
 		);
 	}

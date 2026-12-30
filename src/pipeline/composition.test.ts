@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { YoutubeTranscriptDisabledError } from "youtube-transcript";
 
@@ -8,11 +8,19 @@ import {
 	requireEnv,
 	summaryModelId,
 } from "#/pipeline/composition.ts";
+import { AlertService } from "#/pipeline/services/AlertService.ts";
 import { TranscriptionService } from "#/pipeline/services/TranscriptionService.ts";
 
-const { fetchTranscript, execFileSync } = vi.hoisted(() => ({
+const { fetchTranscript, execFileSync, sendEmail } = vi.hoisted(() => ({
 	fetchTranscript: vi.fn(),
 	execFileSync: vi.fn(),
+	sendEmail: vi.fn(),
+}));
+
+vi.mock("resend", () => ({
+	Resend: class {
+		emails = { send: sendEmail };
+	},
 }));
 
 vi.mock("youtube-transcript", async (importOriginal) => ({
@@ -213,3 +221,61 @@ describe("summaryModelId", () => {
 		);
 	});
 });
+
+describe("buildProductionLayers alerts", () => {
+	it("emails an alert and prints nothing when Resend accepts it", async () => {
+		sendEmail.mockReset().mockResolvedValue({ data: { id: "1" }, error: null });
+
+		const { printed } = await sendOneAlert({ from: "alerts@civic.test" });
+
+		expect(sendEmail).toHaveBeenCalledOnce();
+		expect(printed).toEqual([]);
+	});
+
+	it("fails and prints the warning when Resend rejects the email", async () => {
+		sendEmail.mockReset().mockResolvedValue({
+			data: null,
+			error: { message: "The domain is not verified" },
+		});
+
+		const { exit, printed } = await sendOneAlert({ from: "alerts@civic.test" });
+
+		expect(Exit.isFailure(exit)).toBe(true);
+		expect(printed).toEqual([
+			"::warning title=Summary held::Check the meeting.%0A%0ANot emailed: The domain is not verified",
+		]);
+	});
+
+	it("prints the warning instead of sending when RESEND_FROM is unset", async () => {
+		sendEmail.mockReset();
+
+		const { printed } = await sendOneAlert({ from: "" });
+
+		expect(sendEmail).not.toHaveBeenCalled();
+		expect(printed).toEqual([
+			"::warning title=Summary held::Check the meeting.",
+		]);
+	});
+});
+
+async function sendOneAlert(input: { from: string }) {
+	vi.stubEnv("DATABASE_URL", "file::memory:");
+	vi.stubEnv("RESEND_API_KEY", "re_test");
+	vi.stubEnv("RESEND_FROM", input.from);
+	vi.stubEnv("ALERT_EMAIL", "operator@civic.test");
+	vi.stubEnv("GITHUB_ACTIONS", "true");
+	const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+	const exit = await Effect.runPromiseExit(
+		Effect.gen(function* () {
+			const alert = yield* AlertService;
+			yield* alert.sendAlert({
+				subject: "Summary held",
+				body: "Check the meeting.",
+			});
+		}).pipe(Effect.provide(buildProductionLayers({ dryRun: false }))),
+	);
+	const printed = log.mock.calls.map(([line]) => line);
+	log.mockRestore();
+	return { exit, printed };
+}
