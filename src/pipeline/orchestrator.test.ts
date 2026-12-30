@@ -5427,6 +5427,25 @@ describe("runPipeline body reports", () => {
 		expect(log.alert[0].body).toContain("connection lost");
 	});
 
+	it("counts a newest-meeting date that cannot be read as an error, and alerts with the date", async () => {
+		const log = emptyCallLog();
+
+		const result = await run({
+			log,
+			egovListings: [OTHER_BODY_LISTING],
+			mostRecentMeetingDate: "2025-09-2025",
+		});
+
+		expect(result.errors).toBe(1);
+		expect(result.bodies).toMatchObject([
+			{ errors: 1, content: { kind: "unknown" } },
+		]);
+		expect(log.alert.map((a) => a.subject)).toEqual([
+			"[Civic Mirror] staleness check failed for Town Council",
+		]);
+		expect(log.alert[0].body).toContain("2025-09-2025");
+	});
+
 	it("reports a body with no stored meeting as never imported, without an error", async () => {
 		const result = await run({
 			log: emptyCallLog(),

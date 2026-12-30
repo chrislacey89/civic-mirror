@@ -85,7 +85,7 @@ type ContentAge =
 	| { kind: "current" | "stale"; newestMeeting: string; daysAgo: number }
 	/** The body has no meeting on the site. */
 	| { kind: "never" }
-	/** Storage could not say. */
+	/** Storage could not say, or gave a date that cannot be read. */
 	| { kind: "unknown" };
 
 function contentAge(newestMeeting: string | null, now: Date): ContentAge {
@@ -93,6 +93,7 @@ function contentAge(newestMeeting: string | null, now: Date): ContentAge {
 	const daysAgo = Math.floor(
 		(now.getTime() - new Date(newestMeeting).getTime()) / MS_PER_DAY,
 	);
+	if (Number.isNaN(daysAgo)) return { kind: "unknown" };
 	return {
 		kind: daysAgo > ZERO_RESULTS_THRESHOLD_DAYS ? "stale" : "current",
 		newestMeeting,
@@ -102,8 +103,8 @@ function contentAge(newestMeeting: string | null, now: Date): ContentAge {
 
 /**
  * Reads how old a body's newest meeting is, and alerts when it is stale. A
- * read that fails is alerted too and comes back as `unknown`, since it hides
- * whether the body is stale.
+ * read that fails, or that returns a date that cannot be read, is alerted too
+ * and comes back as `unknown`, since it hides whether the body is stale.
  */
 function checkContentAge(
 	body: BodyConfig,
@@ -111,10 +112,14 @@ function checkContentAge(
 ): Effect.Effect<ContentAge, never, StorageService | AlertService> {
 	return Effect.gen(function* () {
 		const storage = yield* StorageService;
-		const age = contentAge(
-			yield* storage.getMostRecentMeetingDate(body.slug),
-			now,
-		);
+		const newestMeeting = yield* storage.getMostRecentMeetingDate(body.slug);
+		const age = contentAge(newestMeeting, now);
+		if (age.kind === "unknown") {
+			return yield* new ParseError({
+				source: body.slug,
+				message: `The newest meeting's date, "${newestMeeting}", cannot be read.`,
+			});
+		}
 		if (age.kind === "stale") {
 			const alert = yield* AlertService;
 			yield* alert
