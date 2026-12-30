@@ -5,14 +5,12 @@
  * apart. A lone "a" is no number, and nothing is read from a fraction or a
  * decimal ("half-a-million", "two and a half", "two point five million"): the
  * whole run of words that states one is dropped before any number is read.
- * Nothing is read either from an amount that opens on "hundred" or a scale
- * ("another hundred and fifty thousand"), whose size is not said.
  */
 export function spelledValues(text: string): bigint[] {
-	const readable = text
-		.replace(NUMBER_WORDS, (run) => (FRACTION.test(run) ? "|" : run))
-		.replace(HEADLESS_AMOUNT, "|");
-	return [...readable.matchAll(SPELLED_NUMBER)].map(
+	const withoutFractions = text.replace(NUMBER_WORDS, (run) =>
+		FRACTION.test(run) ? "|" : run,
+	);
+	return [...withoutFractions.matchAll(SPELLED_NUMBER)].map(
 		([number]) => numberIn(number) * 100n,
 	);
 }
@@ -120,24 +118,8 @@ const FRACTION = new RegExp(
 	"i",
 );
 
-/**
- * "hundred" or a scale with no number before it, and every number word after
- * it, commas included, since all of them belong to the one amount.
- */
-const HEADLESS_AMOUNT = headlessAmountPattern();
-
-function headlessAmountPattern(): RegExp {
-	const scale = `(?:hundred|${[...SCALES.keys()].join("|")})`;
-	const before = `(?:${[...SMALL_NUMBERS.keys()].join("|")}|${scale})`;
-	return new RegExp(
-		String.raw`(?<!\b${before}${GAP})\b${scale}\b(?:,?${GAP}${numberWord()})*`,
-		"gi",
-	);
-}
-
-/** One word of a run: a number, part of a fraction, or a word that joins them. */
-function numberWord(): string {
-	return String.raw`(?:${[
+function numberWordsPattern(): RegExp {
+	const word = String.raw`(?:${[
 		...SMALL_NUMBERS.keys(),
 		...SCALES.keys(),
 		"hundred",
@@ -150,10 +132,6 @@ function numberWord(): string {
 		"halves",
 		`${PART}s?`,
 	].join("|")})\b`;
-}
-
-function numberWordsPattern(): RegExp {
-	const word = numberWord();
 	return new RegExp(String.raw`\b${word}(?:${GAP}${word})*`, "gi");
 }
 
