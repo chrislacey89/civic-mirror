@@ -292,6 +292,18 @@ describe("figuresCheck", () => {
 			).toEqual({ outcome: "pass" });
 		});
 
+		it.each([
+			"The constructor asked for more time.",
+			"A constructor million",
+		])("If a source writes a word that spells no number, then it is skipped: %j", (text) => {
+			expect(a1("It cost $5.", documents(`${text} Five dollars.`))).toEqual({
+				outcome: "pass",
+			});
+			expect(a1("It cost $5.", documents(text))).toMatchObject({
+				outcome: "fail",
+			});
+		});
+
 		it("does not look for a date in words in the record", () => {
 			expect(
 				a1(

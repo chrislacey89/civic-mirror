@@ -199,36 +199,36 @@ function tallyFinding(
 	};
 }
 
-const SPELLED_NUMBERS: Readonly<Record<string, bigint>> = {
-	zero: 0n,
-	one: 1n,
-	two: 2n,
-	three: 3n,
-	four: 4n,
-	five: 5n,
-	six: 6n,
-	seven: 7n,
-	eight: 8n,
-	nine: 9n,
-	ten: 10n,
-	eleven: 11n,
-	twelve: 12n,
-	thirteen: 13n,
-	fourteen: 14n,
-	fifteen: 15n,
-	sixteen: 16n,
-	seventeen: 17n,
-	eighteen: 18n,
-	nineteen: 19n,
-	twenty: 20n,
-	a: 1n,
-};
+const SPELLED_NUMBERS: ReadonlyMap<string, bigint> = new Map([
+	["zero", 0n],
+	["one", 1n],
+	["two", 2n],
+	["three", 3n],
+	["four", 4n],
+	["five", 5n],
+	["six", 6n],
+	["seven", 7n],
+	["eight", 8n],
+	["nine", 9n],
+	["ten", 10n],
+	["eleven", 11n],
+	["twelve", 12n],
+	["thirteen", 13n],
+	["fourteen", 14n],
+	["fifteen", 15n],
+	["sixteen", 16n],
+	["seventeen", 17n],
+	["eighteen", 18n],
+	["nineteen", 19n],
+	["twenty", 20n],
+	["a", 1n],
+]);
 
-const SPELLED_SCALES: Readonly<Record<string, bigint>> = {
-	thousand: 1_000n,
-	million: 1_000_000n,
-	billion: 1_000_000_000n,
-};
+const SPELLED_SCALES: ReadonlyMap<string, bigint> = new Map([
+	["thousand", 1_000n],
+	["million", 1_000_000n],
+	["billion", 1_000_000_000n],
+]);
 
 /**
  * The values of the numbers `text` spells out, in cents: "five", and "a
@@ -240,13 +240,15 @@ function spelledValues(text: string): bigint[] {
 			/\b(?<number>[a-z]+)(?:\s+(?<scale>thousand|million|billion))?\b/gi,
 		),
 	].flatMap((match) => {
-		const number = SPELLED_NUMBERS[match.groups?.number?.toLowerCase() ?? ""];
-		const scale = match.groups?.scale?.toLowerCase();
+		const number = SPELLED_NUMBERS.get(
+			match.groups?.number?.toLowerCase() ?? "",
+		);
+		const scale = SPELLED_SCALES.get(match.groups?.scale?.toLowerCase() ?? "");
 		if (number === undefined) return [];
 		if (scale === undefined) {
 			return match.groups?.number?.toLowerCase() === "a" ? [] : [number * 100n];
 		}
-		return [number * SPELLED_SCALES[scale] * 100n];
+		return [number * scale * 100n];
 	});
 }
 
