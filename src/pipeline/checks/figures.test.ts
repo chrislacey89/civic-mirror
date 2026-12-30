@@ -338,9 +338,38 @@ describe("figuresCheck", () => {
 				["two point five million dollars", "$5 million"],
 				["two point five million dollars", "$2"],
 				["two and a half million dollars", "$2"],
+				["Half-a-million dollars", "$1 million"],
+				["a quarter-of-a-million dollars", "$1 million"],
+				["three-quarters of a million dollars", "$3"],
+				["three-quarters of a million dollars", "$1 million"],
+				["three fourths of a million dollars", "$1 million"],
+				["a tenth of a million dollars", "$1 million"],
+				["an eighth of a million dollars", "$1 million"],
+				["one third of a million dollars", "$1 million"],
+				["two thirds majority", "$2"],
+				["one point two five million dollars", "$5 million"],
+				["one point twenty-five million dollars", "$5 million"],
+				["one point oh five million dollars", "$5 million"],
+				["two hundred fifty point five million dollars", "$200"],
+				["thirty-two and a half thousand dollars", "$30"],
+				["two-and-a-half million dollars", "$2"],
+				["two and one-half million dollars", "$2"],
+				["two and one-half million dollars", "$1"],
+				["a million and a quarter dollars", "$1 million"],
+				["a million and an eighth dollars", "$1 million"],
 			])("reads no part of a fraction as the figure: %j", (text, part) => {
 				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
 					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["the third five year plan", "$5"],
+				["a quarter after the first, five members left", "$5"],
+				["one of twenty-one thousand dollars", "$21,000"],
+			])("reads a number beside no fraction: %j", (text, whole) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
 				});
 			});
 
