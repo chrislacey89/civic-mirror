@@ -1,5 +1,3 @@
-import { NUMBER_WORDS } from "./checks/spelledNumbers.ts";
-
 /** Words that multiply the number before them, in cents per unit. */
 const SCALE_CENTS: Readonly<Record<string, bigint>> = {
 	thousand: 100_000n,
@@ -23,23 +21,6 @@ const SCALE_CENTS: Readonly<Record<string, bigint>> = {
 const FIGURE_PATTERN =
 	/(?<dollarSign>\$ ?)?(?<dollars>\d+(?:[.,]\d{3})*)(?:[.,](?<cents>\d{2})|(?<=,\d{3})(?<runOn>\d{2})|\.(?<tenths>\d)(?=\s?(?:hundred|million|thousand|billion|percent|%)))?(?!\d)(?:\s?(?<hundred>hundred)\b)?(?:\s?(?<scale>million|thousand|billion)\b)?/g;
 
-/** A space, one line break, or a hyphen or dash that may end a line. */
-const GAP = String.raw`(?:[ \t]*\r?\n[ \t]*|[ \t]+|[-‐‑–]\s*)`;
-
-/**
- * What goes on with an amount after its "hundred" or scale word: a number in
- * digits or words ("5 hundred fifty", "$5 million, 200,000"). A number
- * hyphenated to a span of time describes what follows ("a $5 million
- * five-year plan").
- */
-const AMOUNT_GOES_ON = new RegExp(
-	String.raw`^,?${GAP}(?:(?:and|a)${GAP})*(?:\d|(?:${NUMBER_WORDS.join("|")})\b(?![-‐‑–](?:year|month|day)\b))`,
-	"i",
-);
-
-/** A "hundred" the figure before it did not take: "5-hundred". */
-const HUNDRED_LEFT_OVER = new RegExp(String.raw`^${GAP}+hundred\b`, "i");
-
 /** A number as a text writes it. */
 export type WrittenFigure = {
 	/** Whole dollars, without separators. */
@@ -55,11 +36,6 @@ export type WrittenFigure = {
 	precision: bigint;
 	hasDollarSign: boolean;
 	hasScale: boolean;
-	/**
-	 * Whether the amount goes on past the figure, so that its value is only a
-	 * part of what the text states.
-	 */
-	isCutShort: boolean;
 	/** The figure as written, and where it starts. */
 	text: string;
 	index: number;
@@ -97,9 +73,6 @@ export function figuresIn(text: string): WrittenFigure[] {
 				: groups.tenths !== undefined
 					? 10n
 					: 100n) * hundreds;
-		const rest = text.slice(match.index + match[0].length);
-		const tookMultiplier =
-			groups.hundred !== undefined || groups.scale !== undefined;
 		return {
 			dollars: (value / 100n).toString(),
 			cents: (value % 100n).toString().padStart(2, "0"),
@@ -111,9 +84,6 @@ export function figuresIn(text: string): WrittenFigure[] {
 					: (step * scale) / 100n,
 			hasDollarSign: groups.dollarSign !== undefined,
 			hasScale: groups.scale !== undefined,
-			isCutShort: (tookMultiplier ? AMOUNT_GOES_ON : HUNDRED_LEFT_OVER).test(
-				rest,
-			),
 			text: match[0],
 			index: match.index,
 		};
@@ -142,8 +112,7 @@ export function statesFigure(originalAmount: string): boolean {
  * dropped comma and a missing ".00" do not hide a figure that is there; a
  * figure with cents is not found by its dollars alone, and "$750.00" is not
  * found in "$75,000". A figure broken by a space inside its digits is not
- * found. A figure the text's amount goes on past is not found. An amount that
- * names no figure, or goes on past its first, is found by its exact wording.
+ * found. An amount that names no figure is found by its exact wording.
  */
 export function figureIsIn(
 	originalAmount: string,
@@ -151,12 +120,9 @@ export function figureIsIn(
 	options: FigureSearch = {},
 ): boolean {
 	const wanted = figuresIn(originalAmount)[0];
-	if (wanted === undefined || wanted.isCutShort) {
-		return text.includes(originalAmount);
-	}
+	if (wanted === undefined) return text.includes(originalAmount);
 	return figuresIn(text).some(
 		(found) =>
-			!found.isCutShort &&
 			found.value === wanted.value &&
 			(found.hasDollarSign || !options.asDollarAmount),
 	);

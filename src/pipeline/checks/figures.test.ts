@@ -800,37 +800,6 @@ describe("figuresCheck", () => {
 			});
 		});
 
-		it.each([
-			["5 hundred and fifty thousand dollars", "$500"],
-			["5 hundred fifty dollars", "$500"],
-			["5 hundred, fifty thousand dollars", "$500"],
-			["5 hundred Fifty dollars", "$500"],
-			["5 hundred 50 thousand dollars", "$500"],
-			["5 hundred-thousand dollars", "$500"],
-			["5-hundred thousand dollars", "$5"],
-			["$5 million two hundred thousand", "$5 million"],
-			["$5 million and a hundred thousand", "$5 million"],
-			["$5 million, 200,000 of it local", "$5 million"],
-			["$5 thousand\nfive hundred", "$5,000"],
-		])("grounds no part of a digit amount that goes on: %j", (text, part) => {
-			expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
-				outcome: "fail",
-			});
-		});
-
-		it.each([
-			["a $5 million five-year plan", "$5 million"],
-			["$5 million and $2 million", "$5 million"],
-			["$5 million.\n2. Adjourn", "$5 million"],
-			["$5 million\n\n2 Adjourn", "$5 million"],
-			["$5 hundred for one truck", "$500"],
-			["$5 million in 2025", "$5 million"],
-		])("grounds a digit amount that ends: %j", (text, whole) => {
-			expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
-				outcome: "pass",
-			});
-		});
-
 		it("checks a draft figure that follows a fraction word (A1)", () => {
 			expect(
 				a1("It cost half of $7,000.", documents("a grant of $5,000")),

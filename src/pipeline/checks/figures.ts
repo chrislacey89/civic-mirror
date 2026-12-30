@@ -209,15 +209,13 @@ function tallyFinding(
 /**
  * Whether a source grounds a figure the draft states. The sources ground the
  * value of every figure they write as a whole token, or spell out. A written
- * figure that is only part of a fraction or of a longer amount grounds
- * nothing, and a written
+ * figure that is only part of a fraction grounds nothing, and a written
  * ordinal grounds only an ordinal: "the 32nd fair" states no 32 of anything.
  */
 function groundingIn(ctx: CheckContext): (figure: WholeFigure) => boolean {
 	const written = ctx.input.sources.flatMap((source) =>
 		wholeFigures(source.text).filter(
-			({ index, text, isCutShort }) =>
-				!isCutShort &&
+			({ index, text }) =>
 				!isPartOfFraction({
 					before: source.text.slice(0, index),
 					after: source.text.slice(index + text.length),
