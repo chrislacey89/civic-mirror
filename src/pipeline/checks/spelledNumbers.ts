@@ -44,29 +44,26 @@ type SpelledNumber = {
 
 /**
  * The values one run of number words states, or none when any part of it
- * cannot be read. Small numbers may follow one another ("one two three"), but
- * two amounts need a word or a comma between them.
+ * cannot be read. Numbers under ten may follow one another ("one two three"),
+ * but what `isUnclear` finds between two numbers empties the whole run.
  */
 function valuesOfRun(run: string): bigint[] {
 	const words = run.toLowerCase().match(/[a-z]+|,/g) ?? [];
 	if (FRACTION.test(words.filter((word) => word !== ",").join(" "))) return [];
 	const numbers: SpelledNumber[] = [];
-	let isJoined = true;
 	let next = 0;
 	while (next < words.length) {
 		if (isJoiner(words, next)) {
-			isJoined = true;
 			next += 1;
 			continue;
 		}
 		const number = numberAt(words, next);
-		const previous = numbers.at(-1);
 		if (number === null) return [];
-		if (!isJoined && previous !== undefined && runTogether(previous, number)) {
+		const previous = numbers.at(-1);
+		if (previous && isUnclear(words, { previous, number, start: next })) {
 			return [];
 		}
 		numbers.push(number);
-		isJoined = false;
 		next = number.end;
 	}
 	return withoutUnscaled(numbers).map(({ value }) => value);
@@ -78,11 +75,41 @@ function isJoiner(words: readonly string[], at: number): boolean {
 	return JOINERS.has(word) || (word === "a" && !isMultiplier(words[at + 1]));
 }
 
-function runTogether(previous: SpelledNumber, next: SpelledNumber): boolean {
+/**
+ * Whether two numbers in a row may be one amount the words do not spell out:
+ * "oh" between them ("one oh five thousand"), a comma or a second joiner
+ * between a bare "hundred" and a scaled number ("one hundred, fifty
+ * thousand"), or nothing between them.
+ */
+function isUnclear(
+	words: readonly string[],
+	pair: { previous: SpelledNumber; number: SpelledNumber; start: number },
+): boolean {
+	const { previous, number, start } = pair;
+	const between = words.slice(previous.end, start);
+	if (between.length === 0) return isRunTogether(previous, number);
+	if (between.includes("oh")) return true;
+	const isAfterBareHundred = words[previous.end - 1] === "hundred";
+	return (
+		isAfterBareHundred &&
+		number.size === 2 &&
+		(between.includes(",") || between.length > 1)
+	);
+}
+
+/**
+ * Whether `number`, said straight after `previous`, can belong to it: either
+ * one says "hundred" or a scale, or `number` is ten or more ("one fifty",
+ * "six thirty"). An ordinal on either side keeps them apart.
+ */
+function isRunTogether(
+	previous: SpelledNumber,
+	number: SpelledNumber,
+): boolean {
 	return (
 		!previous.isOrdinal &&
-		!next.isOrdinal &&
-		(previous.size > 0 || next.size > 0)
+		!number.isOrdinal &&
+		(previous.size > 0 || number.size > 0 || number.value >= 10n)
 	);
 }
 

@@ -693,6 +693,40 @@ describe("figuresCheck", () => {
 				});
 			});
 
+			it.each([
+				["it's one fifty a month", "$50"],
+				["six fifty dollars", "$50"],
+				["we met at six thirty", "30 residents"],
+				["six fifteen dollars", "$15"],
+				["six ten dollars", "$10"],
+				["one oh five dollars", "$5"],
+				["one oh five thousand dollars", "$5,000"],
+				["one, oh, five thousand dollars", "$5,000"],
+				["one hundred, fifty thousand dollars", "$50,000"],
+				["one hundred and and fifty thousand dollars", "$50,000"],
+				["one hundred and, fifty thousand dollars", "$50,000"],
+				["a hundred, two million dollars", "$2 million"],
+			])("reads no part of numbers it cannot tell apart: %j", (text, part) => {
+				expect(a1(`It counted ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["oh five members left", "5 members"],
+				["five or fifteen members", "15 members"],
+				["six, thirty residents in all", "30 residents"],
+				["one hundred, fifty dollars", "$50"],
+				["two hundred, five members", "5 members"],
+				["one hundred and two thousand dollars", "$102,000"],
+				["two to three hundred thousand dollars", "$300,000"],
+				["one hundred thousand, five thousand dollars", "$5,000"],
+			])("reads numbers kept apart or joined in %j", (text, whole) => {
+				expect(a1(`It counted ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
 			it("does not add up numbers said one after another", () => {
 				const rollCall = transcript("one two three four five six one");
 				expect(a1("The council heard from 3 residents.", rollCall)).toEqual({
