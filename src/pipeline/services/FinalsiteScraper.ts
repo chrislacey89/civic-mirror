@@ -121,12 +121,19 @@ function parseFinalsiteHtml(html: string): FinalsiteMeetingListing[] {
  * just changing which Layer you provide.
  */
 
+type FinalsiteScrapeListingsInput = {
+	/**
+	 * Full URL of the page that lists the meetings. Its path is read from
+	 * `baseUrl`, so pointing `baseUrl` at a mock redirects this page too.
+	 */
+	pageUrl: string;
+};
+
 interface FinalsiteScraperInterface {
-	/** Fetch the Finalsite school board page and parse meeting listings. */
-	scrapeListings(): Effect.Effect<
-		FinalsiteMeetingListing[],
-		NetworkError | ParseError
-	>;
+	/** Fetch a Finalsite meetings page and parse its listings. */
+	scrapeListings(
+		input: FinalsiteScrapeListingsInput,
+	): Effect.Effect<FinalsiteMeetingListing[], NetworkError | ParseError>;
 	/** Download a PDF document by its UUID and return the raw bytes. */
 	downloadDocument(uuid: string): Effect.Effect<ArrayBuffer, NetworkError>;
 }
@@ -137,7 +144,7 @@ class FinalsiteScraper extends Context.Service<
 >()("FinalsiteScraper") {}
 
 type FinalsiteScraperConfig = {
-	/** Base URL for the Finalsite school board page. */
+	/** Root of the Finalsite site, e.g. https://www.rbbschools.net. */
 	baseUrl: string;
 	/** Injectable fetch function for testability. */
 	fetchFn?: typeof globalThis.fetch;
@@ -156,11 +163,12 @@ function FinalsiteScraperLive(
 	const fetchFn = config.fetchFn ?? globalThis.fetch;
 
 	return Layer.succeed(FinalsiteScraper, {
-		scrapeListings: () =>
+		scrapeListings: ({ pageUrl }) =>
 			Effect.gen(function* () {
+				const url = new URL(new URL(pageUrl).pathname, config.baseUrl).href;
 				const html = yield* Effect.tryPromise({
 					try: async () => {
-						const response = await fetchFn(config.baseUrl);
+						const response = await fetchFn(url);
 						if (!response.ok) {
 							throw new Error(
 								`HTTP ${response.status}: ${response.statusText}`,
@@ -170,7 +178,7 @@ function FinalsiteScraperLive(
 					},
 					catch: (error) =>
 						new NetworkError({
-							url: config.baseUrl,
+							url,
 							message: error instanceof Error ? error.message : String(error),
 						}),
 				});
@@ -212,5 +220,6 @@ export type {
 	FinalsiteDocumentType,
 	FinalsiteMeetingListing,
 	FinalsiteDocument,
+	FinalsiteScrapeListingsInput,
 	FinalsiteScraperConfig,
 };

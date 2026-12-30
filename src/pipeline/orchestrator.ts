@@ -1059,11 +1059,16 @@ function runFinalsiteForBody(
 	| AlertService
 > {
 	return Effect.gen(function* () {
+		const pageUrl = body.finalsiteUrl;
+		if (!pageUrl) return { processed: 0, errors: 0 };
+
 		const scraper = yield* FinalsiteScraper;
 
 		const listingsResult = yield* fetchListingsOrAlert(
 			body,
-			scraper.scrapeListings().pipe(Effect.retry(config.networkSchedule)),
+			scraper
+				.scrapeListings({ pageUrl })
+				.pipe(Effect.retry(config.networkSchedule)),
 		);
 
 		if (!listingsResult.ok) return { processed: 0, errors: 1 };

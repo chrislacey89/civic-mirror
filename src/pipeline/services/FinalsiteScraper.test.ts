@@ -248,7 +248,7 @@ describe("FinalsiteScraper", () => {
 	});
 
 	describe("FinalsiteScraperLive", () => {
-		it("fetches page HTML and returns parsed listings via Effect", async () => {
+		it("reads the listings from the page it is given, not the site root", async () => {
 			const mockFetch: typeof globalThis.fetch = async (url) => {
 				if (String(url) === "https://www.rbbschools.net/school-board") {
 					return new Response(SINGLE_ROW_FIXTURE, { status: 200 });
@@ -258,11 +258,13 @@ describe("FinalsiteScraper", () => {
 
 			const program = Effect.gen(function* () {
 				const scraper = yield* FinalsiteScraper;
-				return yield* scraper.scrapeListings();
+				return yield* scraper.scrapeListings({
+					pageUrl: "https://www.rbbschools.net/school-board",
+				});
 			}).pipe(
 				Effect.provide(
 					FinalsiteScraperLive({
-						baseUrl: "https://www.rbbschools.net/school-board",
+						baseUrl: "https://www.rbbschools.net",
 						fetchFn: mockFetch,
 					}),
 				),
@@ -283,11 +285,13 @@ describe("FinalsiteScraper", () => {
 
 			const program = Effect.gen(function* () {
 				const scraper = yield* FinalsiteScraper;
-				return yield* scraper.scrapeListings();
+				return yield* scraper.scrapeListings({
+					pageUrl: "https://www.rbbschools.net/school-board",
+				});
 			}).pipe(
 				Effect.provide(
 					FinalsiteScraperLive({
-						baseUrl: "https://www.rbbschools.net/school-board",
+						baseUrl: "https://www.rbbschools.net",
 						fetchFn: mockFetch,
 					}),
 				),
@@ -313,7 +317,7 @@ describe("FinalsiteScraper", () => {
 			}).pipe(
 				Effect.provide(
 					FinalsiteScraperLive({
-						baseUrl: "https://www.rbbschools.net/school-board",
+						baseUrl: "https://www.rbbschools.net",
 						fetchFn: mockFetch,
 					}),
 				),
