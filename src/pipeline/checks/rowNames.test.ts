@@ -905,3 +905,50 @@ describe("withoutResidentNames on a resident written with initials", () => {
 		);
 	});
 });
+
+describe("withoutResidentNames on a name written only in capitals", () => {
+	it("lists it in a ledger row and leaves it out of the other rows", () => {
+		const row = ledgerRow({ description: "Refund for CY PALMER." });
+		const { rows, notes, lines } = cleaned(
+			{
+				ledger: [row],
+				...discussion("Planner", "CY PALMER would start in May."),
+				sourceDisagreements: [
+					{ topic: "Pay", documentsSay: "CY PALMER", transcriptSays: "$5" },
+				],
+			},
+			WITH_AGENDA,
+		);
+
+		expect(rows.ledger).toEqual([row]);
+		expect(rows.budgetDiscussions).toEqual([
+			{ topic: "Planner", estimatedAmount: 500 },
+		]);
+		expect(rows.sourceDisagreements).toEqual([]);
+		expect(notes).toEqual([
+			"ledger row 1, description: unidentified-kept",
+			"budget discussion 1, notes: field-left-out",
+			"source disagreement 1, documents' side: row-left-out",
+		]);
+		expect(lines).not.toMatch(/palmer/i);
+	});
+
+	it.each([
+		"INDOT",
+		"MVH FUND",
+		"ACCOUNTS PAYABLE VOUCHERS",
+		"CULVERT PIPE",
+	])("passes %s, as the record prints it", (printed) => {
+		const ctx = contextOf([
+			{ kind: "documents", text: MINUTES },
+			{ kind: "documents", text: `${AGENDA}\n${printed}` },
+		]);
+		const rows = rowsOf({
+			ledger: [ledgerRow({ title: printed, description: printed })],
+			...discussion(printed, printed),
+		});
+
+		expect(cleaned(rows, ctx)).toEqual({ rows, notes: [], lines: "" });
+		expect(namesInRows(rows, ctx)).toEqual([]);
+	});
+});

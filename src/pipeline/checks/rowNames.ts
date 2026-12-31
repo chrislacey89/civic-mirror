@@ -2,9 +2,11 @@ import type { SummarizationOutput } from "#/pipeline/services/SummarizationServi
 import type { SourceDisagreement } from "#/pipeline/sources.ts";
 import {
 	extractNamesWithParticles,
+	inMixedCase,
 	namedIn,
 	onOfficialsList,
 	PARTICLES,
+	writtenInCapitals,
 } from "./names.ts";
 import { type RedactedEvidence, redactedEvidence } from "./prePublish.ts";
 import {
@@ -497,7 +499,7 @@ function standingInRow(
  * beside another word ("Paid Ada Lovelace"), so the names public comment gives
  * are looked for as written, and a run that holds one gives way to it.
  */
-function peopleIn(text: string, { commenters }: RowContext): string[] {
+function peopleIn(text: string, { check, commenters }: RowContext): string[] {
 	const writtenIn = (name: string, within: string) =>
 		new RegExp(
 			String.raw`(?<![\p{L}\d])${namePattern(name)}(?![\p{L}\d])`,
@@ -511,7 +513,21 @@ function peopleIn(text: string, { commenters }: RowContext): string[] {
 	const others = extractNamesWithParticles(text).filter(
 		(run) => !known.some((name) => writtenIn(name, run)),
 	);
-	return [...known, ...others];
+	const capitals = namesInCapitals(text, check).filter(
+		(run) => !known.some((name) => namedIn(name, run)),
+	);
+	return [...known, ...others, ...capitals];
+}
+
+/**
+ * The names `text` writes only in capitals. Capitals the sources write too are
+ * an agency's letters or a printed title, and are not read.
+ */
+function namesInCapitals(text: string, check: CheckContext): string[] {
+	const written = extractNamesWithParticles(text);
+	return extractNamesWithParticles(inMixedCase(text)).filter(
+		(name) => !written.includes(name) && !writtenInCapitals(name, check),
+	);
 }
 
 /** A field's text with the names blanked, as text that may be printed. */
