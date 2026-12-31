@@ -471,3 +471,28 @@ describe("extractNamesWithParticles on a name ending in a record word", () => {
 		]);
 	});
 });
+
+describe("namesCheck on a name in capitals or with a particle", () => {
+	const context = contextOf([
+		{
+			kind: "documents",
+			text: "Ada Buren filed. INDOT and the MVH FUND were read. The LPA signs.",
+		},
+	]);
+	const a1 = (prose: string) => namesCheck.run(draftOf(prose), context).A1;
+
+	it.each([
+		"The council heard KEVIN PALMER.",
+		"The council heard Ada van Buren.",
+	])("fails a name in no source: %s", (prose) => {
+		expect(a1(prose)?.outcome).toBe("fail");
+	});
+
+	it.each([
+		"INDOT will review the MVH FUND.",
+		"The INDOT LPA paperwork was approved.",
+		"ADA BUREN filed.",
+	])("passes %s", (prose) => {
+		expect(a1(prose)?.outcome).toBe("pass");
+	});
+});

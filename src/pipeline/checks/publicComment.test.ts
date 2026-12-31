@@ -913,3 +913,43 @@ describe("A5 evidence on names the draft's flagged names do not cover", () => {
 		);
 	});
 });
+
+describe("publicCommentCheck on a summary that writes a name another way", () => {
+	const minutes = [
+		"PUBLIC COMMENT",
+		"Ada van Buren spoke about the culvert.",
+		"Grace Hopper spoke about the INDOT LPA agreement.",
+		"COUNCIL COMMENTS",
+		"The INDOT LPA paperwork is filed. MVH FUND balances were read.",
+	].join("\n");
+	const context = contextOf(minutes);
+	const a5 = (prose: string) =>
+		publicCommentCheck.run(draftOf(prose), context).A5;
+
+	it.each([
+		"The council heard GRACE HOPPER on the culvert.",
+		"The council heard Ada van Buren on the culvert.",
+		"The council heard ADA VAN BUREN on the culvert.",
+	])("fails a commenter written as %s", (prose) => {
+		const verdict = a5(prose);
+		expect(verdict?.outcome).toBe("fail");
+		expect(JSON.stringify(verdict)).not.toMatch(/hopper|buren/i);
+	});
+
+	it.each([
+		"The culvert complaint from Hopper was tabled.",
+		"The culvert complaint from HOPPER was tabled.",
+	])("leaves a surname alone unchecked in %s", (prose) => {
+		const verdict = a5(prose);
+		expect(verdict?.outcome).toBe("unchecked");
+		expect(JSON.stringify(verdict)).not.toMatch(/hopper/i);
+	});
+
+	it.each([
+		"INDOT will review the MVH FUND.",
+		"The INDOT LPA agreement was approved.",
+		"Hoppers were bought for the salt barn.",
+	])("passes %s", (prose) => {
+		expect(a5(prose)?.outcome).toBe("pass");
+	});
+});

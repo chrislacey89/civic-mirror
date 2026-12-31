@@ -1,10 +1,12 @@
 import { failOrPass, passagesOf, sentencesOf } from "./figures.ts";
 import {
 	ATTRIBUTION,
-	extractNames,
 	extractNamesWithParticles,
+	inMixedCase,
 	namedIn,
+	namesInPassage,
 	onOfficialsList,
+	writtenInCapitals,
 } from "./names.ts";
 import type { CheckContext, CodeCheck, WriteUp } from "./types.ts";
 
@@ -309,31 +311,6 @@ function commentSections({ input }: CheckContext): string[] {
 		.map(({ text }) => inMixedCase(publicCommentSection(text) ?? ""));
 }
 
-/** A word in capitals, two letters or more. */
-const CAPITALS = String.raw`\p{Lu}[\p{Lu}'’-]*\p{Lu}`;
-
-/**
- * Words in capitals as minutes may write a name: two or more on end, or an
- * honorific with its period and the word after it.
- */
-const CAPITALS_RUN = new RegExp(
-	String.raw`(?<![\p{L}\d'’-])(?:(?:MR|MRS|MS|DR)\. ${CAPITALS}|${CAPITALS}(?:\s+(?:\p{Lu}\. )?${CAPITALS})+)(?![\p{L}\d])`,
-	"gu",
-);
-
-/**
- * `text` with each run of words in capitals written as a name is ("ADA
- * O'BRIEN" as "Ada O'Brien"). A word in capitals on its own, such as an
- * agency's, is left as it is.
- */
-function inMixedCase(text: string): string {
-	return text.replace(CAPITALS_RUN, (run) =>
-		run.replace(/(?<=\p{L}|['’](?=\p{L}(?!\p{L})))\p{Lu}/gu, (letter) =>
-			letter.toLowerCase(),
-		),
-	);
-}
-
 /** `text` with the lines of each paragraph joined, so a wrapped name is whole. */
 function unwrapped(text: string): string {
 	return text.replace(/(?<!\n)\n(?!\n)/g, " ");
@@ -393,18 +370,79 @@ function writes(name: string, text: string): boolean {
 	return namedIn(name, text) || surnameAfterHonorific(name, text);
 }
 
-/** Each name in each passage of the draft, with its standing. */
+/**
+ * Each name in each passage of the draft, with its standing. Capitals the
+ * sources write too are read as a name only when they name a public commenter.
+ */
 function namesOf(
 	draft: WriteUp,
 	ctx: CheckContext,
 ): { name: string; passage: string; standing: Standing }[] {
-	return passagesOf(draft).flatMap((passage) =>
-		extractNames(passage).map((name) => ({
-			name,
+	const commenters = publicCommenters(ctx);
+	const isCommenter = (name: string) =>
+		commenters.some(
+			(speaker) => namedIn(name, speaker) || namedIn(speaker, name),
+		);
+	return passagesOf(draft).flatMap((passage) => {
+		const read = namesInPassage(passage).filter(
+			({ name, inCapitals }) =>
+				!inCapitals || !writtenInCapitals(name, ctx) || isCommenter(name),
+		);
+		const names = read.map(({ name }) => name);
+		const alone = surnamesAloneIn(passage, {
+			names,
+			commenters,
+			officials: ctx.officials,
+		});
+		return [
+			...read.map((each) => ({
+				name: each.name,
+				passage: each.passage,
+				standing: standingOf(each.name, ctx),
+			})),
+			// A surname alone may be anyone's, so code cannot tell who it is.
+			...alone.map((name) => ({
+				name,
+				passage,
+				standing: "unresolved" as const,
+			})),
+		];
+	});
+}
+
+/**
+ * Each public commenter's surname that no official shares and `passage` writes
+ * outside a full name, as it writes it. `names` are those already read there.
+ */
+function surnamesAloneIn(
+	passage: string,
+	{
+		names,
+		commenters,
+		officials,
+	}: {
+		names: readonly string[];
+		commenters: readonly string[];
+		officials: CheckContext["officials"];
+	},
+): string[] {
+	const rest = [...names, ...commenters]
+		.filter((name) => name.includes(" "))
+		.sort((a, b) => b.length - a.length)
+		.reduce(
+			(left, name) =>
+				left.replace(
+					new RegExp(escaped(name).replace(/ /g, String.raw`\s+`), "giu"),
+					" ",
+				),
 			passage,
-			standing: standingOf(name, ctx),
-		})),
-	);
+		);
+	const surnames = commenters
+		.map((name) => name.slice(name.lastIndexOf(" ") + 1))
+		.filter((surname) => !onOfficialsList(surname, officials));
+	return [...new Set(surnames)]
+		.flatMap((surname) => [surname, surname.toUpperCase()])
+		.filter((form) => !names.includes(form) && wholeWords(form).test(rest));
 }
 
 /**
