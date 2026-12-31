@@ -98,10 +98,6 @@ their text for scoring.
   | Someone who spoke at public comment | "a resident" | "a resident" | "a resident" |
   | Someone code cannot identify | published unchanged and listed for the owner | notes left out; the whole row if the topic names them | whole row left out |
 
-  Code reads someone as having spoken only where the minutes' public comment
-  writes the name at the start of an entry or before a verb such as *said* or
-  *asked*. Any other name there is one code cannot identify.
-
   A ledger row is a public vote, so it is never dropped and its amount never
   changes. If part of a resident's name is still there after the replacement, a
   ledger description becomes a neutral line and a title becomes the row's

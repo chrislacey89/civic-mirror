@@ -380,7 +380,7 @@ function fieldReader({
 	const standings = new Map(
 		texts
 			.flatMap((text) => (text === undefined ? [] : peopleIn(text, ctx)))
-			.map((name): [string, Standing] => [name, standingInRow(name, ctx)]),
+			.map((name): [string, Standing] => [name, standingOf(name, ctx.check)]),
 	);
 	const uncleared = [...standings.keys()].filter(
 		(name) => standings.get(name) !== "resolved",
@@ -429,22 +429,6 @@ function fieldReader({
 }
 
 /**
- * A name's standing as a row writes it. A resident is someone public comment
- * writes as a speaker; code cannot tell who any other name there is.
- */
-function standingInRow(
-	name: string,
-	{ check, commenters }: RowContext,
-): Standing {
-	const standing = standingOf(name, check);
-	if (standing !== "resident") return standing;
-	const speaks = commenters.some(
-		(speaker) => namedIn(name, speaker) || namedIn(speaker, name),
-	);
-	return speaks ? "resident" : "unresolved";
-}
-
-/**
  * The people `text` names. A run of capitalised words can hold a commenter
  * beside another word ("Paid Ada Lovelace"), so the names public comment gives
  * are looked for as written, and a run that holds one gives way to it.
@@ -456,9 +440,7 @@ function peopleIn(text: string, { commenters }: RowContext): string[] {
 			"u",
 		).test(within);
 	const known = commenters.filter(
-		(name) =>
-			name.includes(" ") &&
-			(writtenIn(name, text) || writtenIn(name.toUpperCase(), text)),
+		(name) => writtenIn(name, text) || writtenIn(name.toUpperCase(), text),
 	);
 	const others = extractNames(text).filter(
 		(run) => !known.some((name) => writtenIn(name, run)),

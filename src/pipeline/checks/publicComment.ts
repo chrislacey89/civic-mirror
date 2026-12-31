@@ -1,10 +1,5 @@
 import { failOrPass, passagesOf, sentencesOf } from "./figures.ts";
-import {
-	ATTRIBUTION,
-	extractNames,
-	namedIn,
-	onOfficialsList,
-} from "./names.ts";
+import { extractNames, namedIn, onOfficialsList } from "./names.ts";
 import type { CheckContext, CodeCheck, WriteUp } from "./types.ts";
 
 /**
@@ -246,69 +241,15 @@ export function standingOf(name: string, ctx: CheckContext): Standing {
 }
 
 /**
- * The people a public-comment section writes as speakers, by the names written
- * there, less this body's officials. A street, a project or a company the
- * section only mentions is not among them.
+ * The people the documents name in full inside a public-comment section, by
+ * the names written there, less this body's officials.
  */
 export function publicCommenters(ctx: CheckContext): readonly string[] {
 	const sections = ctx.input.sources
 		.filter((source) => source.kind === "documents")
 		.map(({ text }) => publicCommentSection(text) ?? "");
-	const speakers = sections.flatMap((section) =>
-		extractNames(section).filter((name) => writtenAsSpeaker(name, section)),
-	);
-	return [...new Set(speakers)].filter(
-		(name) => standingOf(name, ctx) === "resident",
-	);
-}
-
-/** What may stand before a name that opens an entry. */
-const ENTRY_LEAD = /^[^\p{L}]*(?:(?:mr|mrs|ms|dr|resident)\.?\s+)?$/iu;
-
-/** A word that puts a place or a thing after it, not a speaker. */
-const PLACE_BEFORE =
-	/\b(?:on|at|along|near|off|onto|of|in|from|the)\s+(?:\d+\p{L}?\s+)?$/iu;
-
-/** What may part a speaker's name from the verb: an address, "who". */
-const BEFORE_VERB = /^(?:, \d+[^,]{0,40},)?(?:,? who)?/;
-
-/** Verbs of speaking that are not among the attribution verbs. */
-const SPEAKS = /^ (?:also )?(?:spoke|addressed|inquired)\b/;
-
-/**
- * Whether `section` writes `name` as someone speaking: opening an entry, or
- * right before a verb of speaking.
- */
-function writtenAsSpeaker(name: string, section: string): boolean {
-	const written = new RegExp(
-		String.raw`(?<![\p{L}\d])${escaped(name).replace(/ /g, String.raw`\s+`)}(?![\p{L}\d])`,
-		"gu",
-	);
-	return [...section.matchAll(written)].some((match) => {
-		const before = section.slice(0, match.index);
-		if (opensEntry(before)) return true;
-		const after = section
-			.slice(match.index + match[0].length)
-			.replace(/\s+/g, " ")
-			.replace(BEFORE_VERB, "");
-		return (
-			(ATTRIBUTION.test(after) || SPEAKS.test(after)) &&
-			!PLACE_BEFORE.test(before)
-		);
-	});
-}
-
-/**
- * Whether what follows `before` opens an entry: it starts a line, after a
- * heading, a blank line, the end of a sentence or nothing at all.
- */
-function opensEntry(before: string): boolean {
-	const lines = before.split("\n");
-	const lead = lines.pop() ?? "";
-	const above = lines.at(-1)?.trim() ?? "";
-	return (
-		ENTRY_LEAD.test(lead) &&
-		(above === "" || /[.!?:]["”)]?$/.test(above) || headsSection(above))
+	return [...new Set(sections.flatMap(extractNames))].filter(
+		(name) => name.includes(" ") && standingOf(name, ctx) === "resident",
 	);
 }
 
