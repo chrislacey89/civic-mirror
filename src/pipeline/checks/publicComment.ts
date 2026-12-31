@@ -167,10 +167,8 @@ function writtenAsPlace(name: string, text: string): boolean {
 
 /**
  * The sentence of `passage` that names `name`, with every one of `names`
- * replaced by "[name]" and the offset `name` had, so the evidence shows
- * which sentence without repeating who. Whole names go first, longest
- * first, then each word of a full name on its own, so a surname alone or a
- * first name alone cannot be left behind.
+ * blanked and the offset `name` had, so the evidence shows which sentence
+ * without repeating who.
  */
 function redacted(
 	name: string,
@@ -180,13 +178,25 @@ function redacted(
 	const sentence =
 		sentencesOf(passage).find((s) => wholeWords(name).test(s)) ?? passage;
 	const at = sentence.search(wholeWords(name));
+	return `"${blankNames(sentence, names)}" (name at ${at})`;
+}
+
+/**
+ * `text` with every one of `names` replaced by "[name]". Whole names go first,
+ * longest first, then each word of a full name on its own, so a surname alone
+ * or a first name alone cannot be left behind. A name in capitals goes too.
+ */
+export function blankNames(text: string, names: readonly string[]): string {
 	const words = names.flatMap((each) =>
 		each.includes(" ") ? each.split(" ").filter((w) => w.length > 1) : [],
 	);
-	const blanked = [...new Set([...names, ...words])]
+	return [...new Set([...names, ...words])]
 		.sort((a, b) => b.length - a.length)
-		.reduce((text, each) => text.replace(wholeWords(each), "[name]"), sentence);
-	return `"${blanked}" (name at ${at})`;
+		.flatMap((each) => [each, each.toUpperCase()])
+		.reduce(
+			(blanked, each) => blanked.replace(wholeWords(each), "[name]"),
+			text,
+		);
 }
 
 /**
@@ -212,9 +222,9 @@ function surnameAfterHonorific(name: string, text: string): boolean {
  *   whatever role the minutes give them.
  * - `unresolved`: anyone else. Code cannot tell a resident from a presenter.
  */
-type Standing = "resident" | "resolved" | "unresolved";
+export type Standing = "resident" | "resolved" | "unresolved";
 
-function standingOf(name: string, ctx: CheckContext): Standing {
+export function standingOf(name: string, ctx: CheckContext): Standing {
 	if (onOfficialsList(name, ctx.officials)) return "resolved";
 	const documents = ctx.input.sources
 		.filter((source) => source.kind === "documents")
@@ -228,6 +238,19 @@ function standingOf(name: string, ctx: CheckContext): Standing {
 	return naming.length > 0 && naming.every(({ section }) => section !== null)
 		? "resolved"
 		: "unresolved";
+}
+
+/**
+ * The people the documents name in full inside a public-comment section, by
+ * the names written there, less this body's officials.
+ */
+export function publicCommenters(ctx: CheckContext): readonly string[] {
+	const sections = ctx.input.sources
+		.filter((source) => source.kind === "documents")
+		.map(({ text }) => publicCommentSection(text) ?? "");
+	return [...new Set(sections.flatMap(extractNames))].filter(
+		(name) => name.includes(" ") && standingOf(name, ctx) === "resident",
+	);
 }
 
 function writes(name: string, text: string): boolean {

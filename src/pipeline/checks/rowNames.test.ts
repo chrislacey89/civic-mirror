@@ -1,0 +1,456 @@
+import { describe, expect, it } from "vitest";
+import type { Official } from "#/pipeline/officials/types.ts";
+import type { LabelledSource } from "#/pipeline/sources.ts";
+import {
+	describeRowNote,
+	type MeetingRows,
+	namesInRows,
+	withoutResidentNames,
+} from "./rowNames.ts";
+import type { CheckContext } from "./types.ts";
+
+/** Minutes whose public-comment section names invented residents. */
+const MINUTES = [
+	"Old Business",
+	"Town Manager Bo Reed reported on the move.",
+	"Dan Lovelace asked for a rezone.",
+	"Privilege of the Floor",
+	"Ada Lovelace, 12 Elm Street, asked about flooding on Elm Street.",
+	"Supervisor Comments",
+	"The supervisors had nothing to add.",
+].join("\n");
+
+/** A document whose public-comment section cannot be read, naming one person. */
+const AGENDA = "Agenda\nHire Cy Palmer as a planner.";
+
+function contextOf(
+	sources: LabelledSource[] = [{ kind: "documents", text: MINUTES }],
+	officials: readonly Official[] = [],
+): CheckContext {
+	return {
+		input: { sources, meetingContext: "Town Council, May 27, 2025" },
+		ledger: [],
+		officials,
+	};
+}
+
+const WITH_AGENDA = contextOf([
+	{ kind: "documents", text: MINUTES },
+	{ kind: "documents", text: AGENDA },
+]);
+
+type LedgerRow = MeetingRows["ledger"][number];
+
+function ledgerRow(over: Partial<LedgerRow> = {}): LedgerRow {
+	return {
+		title: "Drainage work on Elm Street",
+		description: "Approved the drainage work.",
+		amount: 1200,
+		originalAmount: "$1,200.00",
+		status: "approved",
+		confidence: 0.9,
+		isRecurring: false,
+		...over,
+	};
+}
+
+function rowsOf(over: Partial<MeetingRows>): MeetingRows {
+	return {
+		ledger: [],
+		budgetDiscussions: [],
+		sourceDisagreements: [],
+		...over,
+	};
+}
+
+describe("withoutResidentNames on a known public commenter", () => {
+	it("replaces the name in a ledger row, a budget discussion and a source disagreement", () => {
+		const { rows } = withoutResidentNames(
+			rowsOf({
+				ledger: [
+					ledgerRow({
+						title: "Refund to Ada Lovelace",
+						description: "Ada Lovelace asked for the refund.",
+						fundingSource: "Fee paid by Mr. Lovelace",
+					}),
+				],
+				budgetDiscussions: [
+					{
+						topic: "Flooding raised by Ada Lovelace",
+						estimatedAmount: 500,
+						notes: "The council heard resident Ada Lovelace.",
+					},
+				],
+				sourceDisagreements: [
+					{
+						topic: "Fine for Ada Lovelace's fence",
+						documentsSay: "$50",
+						transcriptSays: "$15",
+					},
+				],
+			}),
+			contextOf(),
+		);
+
+		expect(rows).toEqual({
+			ledger: [
+				ledgerRow({
+					title: "Refund to a resident",
+					description: "A resident asked for the refund.",
+					fundingSource: "Fee paid by a resident",
+				}),
+			],
+			budgetDiscussions: [
+				{
+					topic: "Flooding raised by a resident",
+					estimatedAmount: 500,
+					notes: "The council heard a resident.",
+				},
+			],
+			sourceDisagreements: [
+				{
+					topic: "Fine for a resident's fence",
+					documentsSay: "$50",
+					transcriptSays: "$15",
+				},
+			],
+		});
+	});
+});
+
+/** The rows after cleaning, and each note as "place: action". */
+function cleaned(over: Partial<MeetingRows>, ctx = contextOf()) {
+	const { rows, notes } = withoutResidentNames(rowsOf(over), ctx);
+	return {
+		rows,
+		notes: notes.map((n) => `${n.kind} ${n.number}, ${n.field}: ${n.action}`),
+		lines: notes.map(describeRowNote).join("\n"),
+	};
+}
+
+const discussion = (topic: string, notes?: string) => ({
+	budgetDiscussions: [
+		{ topic, estimatedAmount: 500, ...(notes === undefined ? {} : { notes }) },
+	],
+});
+
+describe("withoutResidentNames on how a resident is written", () => {
+	it.each([
+		"Paid",
+		"Hire",
+		"Pay",
+		"Contract",
+	])("finds a resident written right after the capitalised word %s", (word) => {
+		const { rows, notes } = cleaned({
+			ledger: [ledgerRow({ title: `${word} Ada Lovelace for a drain` })],
+		});
+		expect(rows.ledger[0]?.title).toBe(`${word} a resident for a drain`);
+		expect(notes).toEqual(["ledger row 1, title: replaced"]);
+	});
+
+	it("replaces a resident the minutes write with a middle initial", () => {
+		const { rows } = cleaned(
+			discussion("Drains", "Ada Lovelace and Ada B. Lovelace asked."),
+			contextOf([
+				{
+					kind: "documents",
+					text: MINUTES.replace("Ada Lovelace,", "Ada B. Lovelace,"),
+				},
+			]),
+		);
+		expect(rows.budgetDiscussions[0]?.notes).toBe(
+			"A resident and a resident asked.",
+		);
+	});
+
+	it.each([
+		[
+			"Ada Lovelace asked. Then Ada Lovelace left.",
+			"A resident asked. Then a resident left.",
+		],
+		["Mrs. Lovelace asked for a drain.", "A resident asked for a drain."],
+		[
+			"Raised by the resident Ada Lovelace Jr. in May.",
+			"Raised by a resident in May.",
+		],
+		[
+			"Raised by ADA LOVELACE and Ada Lovelace.",
+			"Raised by a resident and a resident.",
+		],
+	])("writes %j as %j", (notes, expected) => {
+		const { rows } = cleaned(discussion("Drains", notes));
+		expect(rows.budgetDiscussions[0]?.notes).toBe(expected);
+	});
+
+	it("leaves an official who spoke at public comment named", () => {
+		const row = discussion("Drains", "Ada Lovelace asked for a drain.");
+		const official: Official = {
+			name: "Ada Lovelace",
+			variants: [],
+			role: "Town Council member",
+			served: { from: "2024-01-01", to: null },
+		};
+		const { rows, notes } = cleaned(row, contextOf(undefined, [official]));
+		expect(rows).toEqual(rowsOf(row));
+		expect(notes).toEqual([]);
+	});
+
+	it("leaves someone the minutes name only outside public comment, surname shared or not", () => {
+		const row = discussion("Rezone for Dan Lovelace", "Bo Reed agreed.");
+		expect(cleaned(row)).toEqual({ rows: rowsOf(row), notes: [], lines: "" });
+	});
+
+	it("replaces the resident and keeps the applicant who shares the surname", () => {
+		const { rows } = cleaned(
+			discussion("Drains", "Mr. Lovelace asked Dan Lovelace to wait."),
+		);
+		expect(rows.budgetDiscussions[0]?.notes).toBe(
+			"A resident asked Dan Lovelace to wait.",
+		);
+	});
+});
+
+describe("withoutResidentNames when part of a resident's name is left", () => {
+	const LEFT = "Ada Lovelace asked about the Lovelace drain.";
+
+	it("gives a ledger title its category and the description a neutral line, and keeps the row and its amount", () => {
+		const { rows, notes } = cleaned({
+			ledger: [
+				ledgerRow({
+					title: LEFT,
+					description: LEFT,
+					fundingSource: LEFT,
+					budgetCategory: "Stormwater",
+				}),
+			],
+		});
+		expect(rows.ledger).toEqual([
+			ledgerRow({
+				title: "Stormwater",
+				description:
+					"The description was left out because it named a resident.",
+				budgetCategory: "Stormwater",
+			}),
+		]);
+		expect(notes).toEqual([
+			"ledger row 1, title: neutral-text",
+			"ledger row 1, description: neutral-text",
+			"ledger row 1, funding source: field-left-out",
+		]);
+	});
+
+	it("gives a ledger title a neutral one when there is no category to fall back to", () => {
+		const { rows } = cleaned({
+			ledger: [
+				ledgerRow({ title: LEFT }),
+				ledgerRow({ title: LEFT, budgetCategory: LEFT }),
+			],
+		});
+		expect(rows.ledger.map(({ title }) => title)).toEqual([
+			"Item voted on",
+			"Item voted on",
+		]);
+	});
+
+	it("finds a surname in one field that only another field gives in full", () => {
+		const { rows, notes } = cleaned(
+			discussion("The Lovelace drain", "Ada Lovelace asked for it."),
+		);
+		expect(rows.budgetDiscussions).toEqual([]);
+		expect(notes).toEqual(["budget discussion 1, topic: row-left-out"]);
+	});
+
+	it("leaves out a budget discussion's notes and keeps its topic and amount", () => {
+		const { rows, notes } = cleaned(discussion("Drains", LEFT));
+		expect(rows.budgetDiscussions).toEqual([
+			{ topic: "Drains", estimatedAmount: 500 },
+		]);
+		expect(notes).toEqual(["budget discussion 1, notes: field-left-out"]);
+	});
+
+	it("leaves out a source disagreement", () => {
+		const { rows, notes } = cleaned({
+			sourceDisagreements: [
+				{ topic: "Drain", documentsSay: LEFT, transcriptSays: "$5" },
+			],
+		});
+		expect(rows.sourceDisagreements).toEqual([]);
+		expect(notes).toEqual([
+			"source disagreement 1, documents' side: row-left-out",
+		]);
+	});
+});
+
+describe("withoutResidentNames on a name code cannot identify", () => {
+	it("leaves out a budget discussion's notes and keeps its topic and amount", () => {
+		const { rows, notes } = cleaned(
+			discussion("Planner", "Cy Palmer would start in May."),
+			WITH_AGENDA,
+		);
+		expect(rows.budgetDiscussions).toEqual([
+			{ topic: "Planner", estimatedAmount: 500 },
+		]);
+		expect(notes).toEqual(["budget discussion 1, notes: field-left-out"]);
+	});
+
+	it("leaves out the whole budget discussion when its topic names them, and keeps the others", () => {
+		const { rows, notes } = cleaned(
+			{
+				budgetDiscussions: [
+					{ topic: "Hiring Cy Palmer", notes: "In May." },
+					{ topic: "Road salt", notes: "In June." },
+				],
+			},
+			WITH_AGENDA,
+		);
+		expect(rows.budgetDiscussions).toEqual([
+			{ topic: "Road salt", notes: "In June." },
+		]);
+		expect(notes).toEqual(["budget discussion 1, topic: row-left-out"]);
+	});
+
+	it.each([
+		"topic",
+		"documentsSay",
+		"transcriptSays",
+	] as const)("leaves out a source disagreement whose %s names them, and keeps the others", (field) => {
+		const plain = {
+			topic: "Paving bid",
+			documentsSay: "$5",
+			transcriptSays: "$6",
+		};
+		const { rows, notes } = cleaned(
+			{ sourceDisagreements: [{ ...plain, [field]: "Cy Palmer" }, plain] },
+			WITH_AGENDA,
+		);
+		expect(rows.sourceDisagreements).toEqual([plain]);
+		expect(notes).toHaveLength(1);
+	});
+
+	it("publishes a ledger row unchanged and notes each field that names them", () => {
+		const row = ledgerRow({
+			title: "Hire Cy Palmer",
+			description: "Cy Palmer starts in May.",
+			vendor: "Cy Palmer",
+		});
+		const { rows, notes } = cleaned({ ledger: [row] }, WITH_AGENDA);
+		expect(rows.ledger).toEqual([row]);
+		expect(notes).toEqual([
+			"ledger row 1, title: unidentified-kept",
+			"ledger row 1, description: unidentified-kept",
+			"ledger row 1, vendor: unidentified-kept",
+		]);
+	});
+
+	it("keeps an unidentified name beside a resident who only shares a first name", () => {
+		const { rows } = cleaned(
+			{
+				ledger: [
+					ledgerRow({ description: "Ada Lovelace asked about Ada Palmer." }),
+				],
+			},
+			WITH_AGENDA,
+		);
+		expect(rows.ledger[0]?.description).toBe(
+			"A resident asked about Ada Palmer.",
+		);
+	});
+});
+
+describe("withoutResidentNames on a commenter who is the row's vendor", () => {
+	it("keeps them named in that row and notes it", () => {
+		const row = ledgerRow({
+			title: "Drain bid from Ada Lovelace",
+			vendor: "Ada Lovelace",
+		});
+		const { rows, notes } = cleaned({ ledger: [row] });
+		expect(rows.ledger).toEqual([row]);
+		expect(notes).toEqual([
+			"ledger row 1, title: vendor-kept",
+			"ledger row 1, vendor: vendor-kept",
+		]);
+	});
+
+	it("replaces them in a row where someone else is the vendor", () => {
+		const { rows, notes } = cleaned({
+			ledger: [
+				ledgerRow({
+					description: "Ada Lovelace asked Lovelace Paving LLC for the work.",
+					vendor: "Lovelace Paving LLC",
+				}),
+			],
+		});
+		expect(rows.ledger[0]).toMatchObject({
+			description: "A resident asked Lovelace Paving LLC for the work.",
+			vendor: "Lovelace Paving LLC",
+		});
+		expect(notes).toEqual(["ledger row 1, description: replaced"]);
+	});
+});
+
+describe("what a note prints", () => {
+	it("says the row, the field and what was done, and never a name", () => {
+		const { lines } = cleaned(
+			{
+				ledger: [ledgerRow({ title: "Hiring of Cy Palmer" })],
+				budgetDiscussions: [
+					{ topic: "Drains", notes: "Ada Lovelace, or LOVELACE, asked." },
+				],
+				sourceDisagreements: [
+					{
+						topic: "Cy Palmer's pay",
+						documentsSay: "$5",
+						transcriptSays: "$6",
+					},
+				],
+			},
+			WITH_AGENDA,
+		);
+		expect(lines).toBe(
+			[
+				'ledger row 1, title: kept: code cannot tell who a name is: "Hiring of [name]"',
+				'budget discussion 1, notes: left out, since it names someone who may be a resident: "[name], or [name], asked."',
+				'source disagreement 1, topic: the whole row was left out, since it names someone who may be a resident: "[name]\'s pay"',
+			].join("\n"),
+		);
+	});
+});
+
+describe("namesInRows", () => {
+	it("finds each row and field that names someone, and passes the rest", () => {
+		const found = namesInRows(
+			rowsOf({
+				ledger: [
+					ledgerRow(),
+					ledgerRow({
+						description: "Paid Ada Lovelace.",
+						title: "Hire Cy Palmer",
+					}),
+					ledgerRow({ vendor: "Ada Lovelace" }),
+				],
+				budgetDiscussions: [
+					{ topic: "Salt" },
+					{ topic: "Drains", notes: "Ada Lovelace asked." },
+				],
+				sourceDisagreements: [
+					{
+						topic: "Pay",
+						documentsSay: "Cy Palmer",
+						transcriptSays: "Ada Lovelace",
+					},
+				],
+			}),
+			WITH_AGENDA,
+		);
+		expect(
+			found.map((f) => `${f.kind} ${f.number}, ${f.field}: ${f.names}`),
+		).toEqual([
+			"ledger row 2, title: unidentified",
+			"ledger row 2, description: resident",
+			"ledger row 3, vendor: vendor",
+			"budget discussion 2, notes: resident",
+			"source disagreement 1, documents' side: unidentified",
+			"source disagreement 1, transcript's side: resident",
+		]);
+	});
+});

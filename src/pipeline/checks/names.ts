@@ -166,10 +166,10 @@ function isFullName(words: readonly string[]): boolean {
 
 /** `words` less the record words at either end. */
 function withoutRecordWords(words: readonly string[]): readonly string[] {
-	const isRecordWord = (word: string) => RECORD_WORDS.has(wordOf(word));
-	const first = words.findIndex((word) => !isRecordWord(word));
-	const last = words.findLastIndex((word) => !isRecordWord(word));
-	return first === -1 ? [] : words.slice(first, last + 1);
+	const kept = words.flatMap((word, i) =>
+		RECORD_WORDS.has(wordOf(word)) ? [] : [i],
+	);
+	return words.slice(kept.at(0) ?? words.length, (kept.at(-1) ?? 0) + 1);
 }
 
 /**
