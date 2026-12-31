@@ -439,6 +439,76 @@ describe("what a note prints", () => {
 	});
 });
 
+describe("withoutResidentNames on a public-comment name that is not a speaker's", () => {
+	const commentOf = (...lines: string[]) =>
+		contextOf([
+			{
+				kind: "documents",
+				text: ["Privilege of the Floor", ...lines, "Supervisor Comments"].join(
+					"\n",
+				),
+			},
+		]);
+
+	it.each([
+		["Lantern Lane", "Ada Lovelace, 12 Lantern Lane, asked about flooding."],
+		["Karst Greenway", "Ada Lovelace asked about the Karst Greenway repairs."],
+		["Duke Realty", "Ada Lovelace thanked the crew and Duke Realty."],
+		["Cedar Bluffs", "Ada Lovelace asked why Cedar Bluffs was chosen."],
+		["Karst Greenway", "A neighbor of the Karst Greenway said it floods."],
+		[
+			"Karst Greenway",
+			"Ada Lovelace asked about the drain on the\nKarst Greenway.",
+		],
+	])("leaves %s in a ledger row, listed", (name, minutes) => {
+		const row = ledgerRow({
+			title: `${name} repairs`,
+			description: `Approved work for ${name}.`,
+		});
+		const { rows, notes } = cleaned({ ledger: [row] }, commentOf(minutes));
+		expect(rows.ledger).toEqual([row]);
+		expect(notes).toEqual([
+			"ledger row 1, title: unidentified-kept",
+			"ledger row 1, description: unidentified-kept",
+		]);
+	});
+
+	it.each([
+		"Ada Lovelace, 12 Lantern Lane, was worried.",
+		"Resident Ada Lovelace was worried.",
+		"The floor opened.\nMs. Ada Lovelace was worried.",
+		"The chair recognized Ada Lovelace, 12 Lantern Lane, who asked about it.",
+		"Then Ada Lovelace spoke.",
+		"Then Ada Lovelace said it floods.",
+		"Then Mr. Lovelace asked about it.",
+	])("replaces a speaker written as %j", (minutes) => {
+		const { rows } = cleaned(
+			discussion("Drains", "Ada Lovelace wants a drain."),
+			commentOf(minutes),
+		);
+		expect(rows.budgetDiscussions[0]?.notes).toBe("A resident wants a drain.");
+	});
+
+	it("reads the first line under a qualified heading as opening an entry", () => {
+		const { rows } = cleaned(
+			discussion("Drains", "Ada Lovelace wants a drain."),
+			contextOf([
+				{
+					kind: "documents",
+					text: [
+						"Public Comments",
+						"Three residents spoke.",
+						"New Business",
+						"Public Comment - Agenda Items",
+						"Ada Lovelace was worried.",
+					].join("\n"),
+				},
+			]),
+		);
+		expect(rows.budgetDiscussions[0]?.notes).toBe("A resident wants a drain.");
+	});
+});
+
 describe("namesInRows", () => {
 	it("finds each row and field that names someone, and passes the rest", () => {
 		const found = namesInRows(
