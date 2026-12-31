@@ -81,6 +81,13 @@ export const ATTRIBUTION =
 	/^ (?:(?:also|then|later|again) )?(?:acknowledged|added|advised|agreed|announced|asked|clarified|confirmed|discussed|encouraged|explained|expressed|informed|introduced|mentioned|moved|noted|offered|presented|proposed|questioned|recommended|reminded|reported|requested|said|seconded|stated|suggested|thanked|told|voted|warned)\b/;
 
 /**
+ * What follows a speaker's name as minutes write it: an address, a colon or a
+ * dash, or a verb of speaking.
+ */
+const SPEAKER_MARK =
+	/^(?:[,:]| [-–—] | of \d| (?:also )?(?:spoke|addressed|inquired)\b)/;
+
+/**
  * Words that end a job title or rank.
  */
 export const TITLES: ReadonlySet<string> = new Set(
@@ -129,9 +136,18 @@ function wordOf(word: string): string {
 
 /**
  * The name in a capitalised run, as the run writes it, or null if it has none.
- * `after` is the text following the run.
+ * `after` is the text following the run. With `keepsSpeakerSurname`, a record
+ * word ending a speaker's full name stays in it: it may be the surname.
  */
-function nameIn(run: string, after: string): string | null {
+function nameIn({
+	run,
+	after,
+	keepsSpeakerSurname,
+}: {
+	run: string;
+	after: string;
+	keepsSpeakerSurname: boolean;
+}): string | null {
 	const words = run.replace(/['’]s$/, "").split(" ");
 	const lastTitle = words
 		.map((word) =>
@@ -172,7 +188,12 @@ function nameIn(run: string, after: string): string | null {
 	if (rest.some((word) => NOT_A_PERSON.has(wordOf(word)))) return null;
 	const person = withoutRecordWords(rest);
 	if (person.length === 0) return null;
-	if (isFullName(person)) return person.join(" ");
+	if (isFullName(person)) {
+		const speaks = ATTRIBUTION.test(after) || SPEAKER_MARK.test(after);
+		return keepsSpeakerSurname && speaks
+			? rest.slice(rest.indexOf(person[0] ?? "")).join(" ")
+			: person.join(" ");
+	}
 	const lastNameAlone =
 		rest.length === 1 && (lastTitle !== -1 || ATTRIBUTION.test(after));
 	// One word beside a record word may be a last name ("Reed Payments"), so
@@ -206,21 +227,42 @@ function withoutRecordWords(words: readonly string[]): readonly string[] {
  * read, so "KEVIN PALMER" is not.
  */
 export function extractNames(text: string): readonly string[] {
-	return namesInRuns(text, CAPITALISED_RUN);
+	return namesInRuns({
+		text,
+		runs: CAPITALISED_RUN,
+		keepsSpeakerSurname: false,
+	});
 }
 
 /**
  * `extractNames`, with a surname's particles kept in the name ("Ada van
- * Buren"), for reading the public commenters and the rows.
+ * Buren"), for reading the public commenters and the rows. A speaker's name
+ * also keeps a record word that ends it ("Mary Ann Lease asked").
  */
 export function extractNamesWithParticles(text: string): readonly string[] {
-	return namesInRuns(text, RUN_WITH_PARTICLES);
+	return namesInRuns({
+		text,
+		runs: RUN_WITH_PARTICLES,
+		keepsSpeakerSurname: true,
+	});
 }
 
-function namesInRuns(text: string, runs: RegExp): readonly string[] {
+function namesInRuns({
+	text,
+	runs,
+	keepsSpeakerSurname,
+}: {
+	text: string;
+	runs: RegExp;
+	keepsSpeakerSurname: boolean;
+}): readonly string[] {
 	const names = [...text.matchAll(runs)].flatMap((match) => {
 		const end = match.index + match[0].length;
-		const name = nameIn(match[0], text.slice(end, end + 20));
+		const name = nameIn({
+			run: match[0],
+			after: text.slice(end, end + 20),
+			keepsSpeakerSurname,
+		});
 		return name === null ? [] : [name];
 	});
 	return [...new Set(names)];

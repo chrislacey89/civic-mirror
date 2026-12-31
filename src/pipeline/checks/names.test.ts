@@ -444,3 +444,30 @@ describe("extractNamesWithParticles", () => {
 		expect(extractNames("Refund to Ada van Buren")).toEqual([]);
 	});
 });
+
+describe("extractNamesWithParticles on a name ending in a record word", () => {
+	it.each([
+		"Mary Ann Lease asked about flooding.",
+		"Mary Ann Lease, 14 Elm Street",
+	])("keeps the whole name of the speaker in %j", (text) => {
+		expect(extractNamesWithParticles(text)).toEqual(["Mary Ann Lease"]);
+	});
+
+	it("trims the record word where no one is written as speaking", () => {
+		expect(extractNamesWithParticles("Refund to Ada Lovelace Payment")).toEqual(
+			["Ada Lovelace"],
+		);
+	});
+
+	it("names no one in a ledger title followed by a comma", () => {
+		expect(
+			extractNamesWithParticles("Accounts Payable Vouchers, and Payroll"),
+		).toEqual([]);
+	});
+
+	it("changes nothing about what extractNames reads", () => {
+		expect(extractNames("Mary Ann Lease asked about flooding.")).toEqual([
+			"Mary Ann",
+		]);
+	});
+});

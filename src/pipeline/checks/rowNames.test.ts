@@ -786,3 +786,43 @@ describe("withoutResidentNames on a surname with a lowercase particle", () => {
 		expect(rows.ledger[0]?.description).toBe("A van for a resident.");
 	});
 });
+
+describe("withoutResidentNames on a commenter whose surname is a record word", () => {
+	const ctx = (entry: string) =>
+		contextOf([
+			{
+				kind: "documents",
+				text: MINUTES.replace(
+					"Supervisor Comments",
+					`${entry}\nSupervisor Comments`,
+				),
+			},
+		]);
+
+	it.each([
+		"Mary Ann Lease asked about flooding.",
+		"Mary Ann Lease, 14 Elm Street, asked about flooding.",
+		"MARY ANN LEASE: flooding.",
+		"Mary Ann Lease spoke about flooding.",
+	])("replaces the whole name where the minutes write %j", (entry) => {
+		const { rows, lines } = cleaned(
+			{
+				ledger: [ledgerRow({ title: "Refund to Mary Ann Lease" })],
+				...discussion("Drains", "Raised by Mary Ann."),
+			},
+			ctx(entry),
+		);
+
+		expect(rows.ledger[0]?.title).toBe("Refund to a resident");
+		expect(rows.budgetDiscussions[0]?.notes).toBe("Raised by a resident.");
+		expect(lines).not.toContain("Lease");
+	});
+
+	it("leaves a record word that follows a commenter's name in a row", () => {
+		const { rows } = cleaned({
+			ledger: [ledgerRow({ title: "Refund of Ada Lovelace Payment" })],
+		});
+
+		expect(rows.ledger[0]?.title).toBe("Refund of a resident Payment");
+	});
+});
