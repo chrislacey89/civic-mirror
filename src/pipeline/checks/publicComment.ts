@@ -2,7 +2,6 @@ import { failOrPass, passagesOf, sentencesOf } from "./figures.ts";
 import {
 	ATTRIBUTION,
 	extractNames,
-	extractNamesWithParticles,
 	namedIn,
 	onOfficialsList,
 } from "./names.ts";
@@ -257,10 +256,9 @@ export function publicCommenters(ctx: CheckContext): readonly string[] {
 		.filter((source) => source.kind === "documents")
 		.map(({ text }) => inMixedCase(publicCommentSection(text) ?? ""));
 	const speakers = sections.flatMap((section) =>
-		[
-			...extractNamesWithParticles(section),
-			...extractNamesWithParticles(unwrapped(section)),
-		].filter((name) => writtenAsSpeaker(name, section)),
+		[...extractNames(section), ...extractNames(unwrapped(section))].filter(
+			(name) => writtenAsSpeaker(name, section),
+		),
 	);
 	return [...new Set(speakers)].filter(
 		(name) => standingOf(name, ctx) === "resident",

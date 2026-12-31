@@ -8,33 +8,16 @@ import type { CheckContext, CodeCheck } from "./types.ts";
  */
 const WORD = String.raw`\p{Lu}[\p{L}'’-]*\p{Ll}`;
 
-/** Words a surname carries in lowercase: "Ada van Buren", "Ana de la Cruz". */
-export const PARTICLES: ReadonlySet<string> = new Set(
-	"al bin da das de del della den der des di dos du el la le ter van von".split(
-		" ",
-	),
-);
-
 /**
  * A run of capitalised words on one line and in one sentence. An honorific's
  * period and a middle initial do not end it: "Dr. Ada Clerk", "Ada B. Clerk".
  * A possessive does: in "Ada Clerk's Fire Department" the run is "Ada Clerk",
  * so what the possessive owns cannot hide the person.
  */
-const CAPITALISED_RUN = capitalisedRun("");
-
-/** The same run, read across a surname's particles. */
-const RUN_WITH_PARTICLES = capitalisedRun(
-	`(?:(?:${[...PARTICLES].join("|")}) )*`,
+const CAPITALISED_RUN = new RegExp(
+	String.raw`(?<![\p{L}\d'’-])(?:(?:Mr|Mrs|Ms|Dr|Sgt|Lt|Capt|Cpl|Det)\.? )?${WORD}(?:(?<!['’]s) (?:\p{Lu}\. )?${WORD})*(?:['’]s)?(?![\p{L}\d])`,
+	"gu",
 );
-
-/** A capitalised run that may hold `between` before each word after the first. */
-function capitalisedRun(between: string): RegExp {
-	return new RegExp(
-		String.raw`(?<![\p{L}\d'’-])(?:(?:Mr|Mrs|Ms|Dr|Sgt|Lt|Capt|Cpl|Det)\.? )?${WORD}(?:(?<!['’]s) (?:\p{Lu}\. )?${between}${WORD})*(?:['’]s)?(?![\p{L}\d])`,
-		"gu",
-	);
-}
 
 /**
  * Words that open a sentence and are no part of a name. A pronoun is here
@@ -157,10 +140,6 @@ function nameIn(run: string, after: string): string | null {
 			rest = rest.slice(1);
 		}
 	}
-	// A particle with no first name before it is left off: "de Silva" is "Silva".
-	while (PARTICLES.has(rest[0] ?? "")) {
-		rest = rest.slice(1);
-	}
 	while (
 		rest.length > 0 &&
 		(WEEKDAYS.has(wordOf(rest.at(-1) ?? "")) ||
@@ -180,15 +159,9 @@ function nameIn(run: string, after: string): string | null {
 	return isFullName(rest) || lastNameAlone ? rest.join(" ") : null;
 }
 
-/**
- * Whether `words` has a first and a last name; an initial is neither, nor is a
- * particle.
- */
+/** Whether `words` has a first and a last name; an initial is neither. */
 function isFullName(words: readonly string[]): boolean {
-	return (
-		words.filter((word) => !/^\p{Lu}\.$/u.test(word) && !PARTICLES.has(word))
-			.length >= 2
-	);
+	return words.filter((word) => !/^\p{Lu}\.$/u.test(word)).length >= 2;
 }
 
 /** `words` less the record words at either end. */
@@ -206,19 +179,7 @@ function withoutRecordWords(words: readonly string[]): readonly string[] {
  * read, so "KEVIN PALMER" is not.
  */
 export function extractNames(text: string): readonly string[] {
-	return namesInRuns(text, CAPITALISED_RUN);
-}
-
-/**
- * `extractNames`, with a surname's particles kept in the name ("Ada van
- * Buren"), for reading the public commenters and the rows.
- */
-export function extractNamesWithParticles(text: string): readonly string[] {
-	return namesInRuns(text, RUN_WITH_PARTICLES);
-}
-
-function namesInRuns(text: string, runs: RegExp): readonly string[] {
-	const names = [...text.matchAll(runs)].flatMap((match) => {
+	const names = [...text.matchAll(CAPITALISED_RUN)].flatMap((match) => {
 		const end = match.index + match[0].length;
 		const name = nameIn(match[0], text.slice(end, end + 20));
 		return name === null ? [] : [name];

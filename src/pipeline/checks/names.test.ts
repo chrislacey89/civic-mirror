@@ -4,12 +4,7 @@ import type { Official } from "#/pipeline/officials/types.ts";
 import type { LabelledSource } from "#/pipeline/sources.ts";
 import { feedbackFrom } from "./feedback.ts";
 import { runCodeChecks } from "./index.ts";
-import {
-	extractNames,
-	extractNamesWithParticles,
-	namesCheck,
-	RECORD_WORDS,
-} from "./names.ts";
+import { extractNames, namesCheck, RECORD_WORDS } from "./names.ts";
 import type { CheckContext, WriteUp } from "./types.ts";
 
 function contextOf(sources: LabelledSource[]): CheckContext {
@@ -421,26 +416,5 @@ describe("namesCheck in the registry", () => {
 			quote: "Fire Chief Kevin Palmer asked for a new engine.",
 			finding: '"Kevin Palmer" is in no document or transcript',
 		});
-	});
-});
-
-describe("extractNamesWithParticles", () => {
-	it.each([
-		["Refund to Ada van Buren", ["Ada van Buren"]],
-		["Ana de la Cruz spoke.", ["Ana de la Cruz"]],
-		["Later de Silva said no.", ["Silva"]],
-	])("reads the name in %s", (text, names) => {
-		expect(extractNamesWithParticles(text)).toEqual(names);
-	});
-
-	it("joins no words across an ordinary lowercase word", () => {
-		expect(extractNamesWithParticles("Ada Lovelace and Bo Reed")).toEqual([
-			"Ada Lovelace",
-			"Bo Reed",
-		]);
-	});
-
-	it("changes nothing about what extractNames reads", () => {
-		expect(extractNames("Refund to Ada van Buren")).toEqual([]);
 	});
 });
