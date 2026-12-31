@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Official } from "#/pipeline/officials/types.ts";
 import type { LabelledSource } from "#/pipeline/sources.ts";
 import {
+	describeRowFinding,
 	describeRowNote,
 	type MeetingRows,
 	namesInRows,
@@ -435,6 +436,42 @@ describe("what a note prints", () => {
 				'budget discussion 1, notes: left out, since it names someone who may be a resident: "[name], or [name], asked."',
 				'source disagreement 1, topic: the whole row was left out, since it names someone who may be a resident: "[name]\'s pay"',
 			].join("\n"),
+		);
+	});
+});
+
+describe("what a line prints of a commenter the field was not read as naming", () => {
+	it.each([
+		[
+			"Cy Palmer will mow the Lovelace property.",
+			"[name] will mow the [name] property.",
+		],
+		[
+			"Hire Cy Palmer after Lovelace's complaint.",
+			"[name] after [name]'s complaint.",
+		],
+	])("blanks them in a note and a finding on %j", (description, quote) => {
+		const rows = rowsOf({ ledger: [ledgerRow({ description })] });
+		const { notes } = withoutResidentNames(rows, WITH_AGENDA);
+		expect(notes.map(describeRowNote)).toEqual([
+			`ledger row 1, description: kept: code cannot tell who a name is: "${quote}"`,
+		]);
+		expect(namesInRows(rows, WITH_AGENDA).map(describeRowFinding)).toEqual([
+			`ledger row 1, description: a name is on no officials list and code cannot tell who it is: "${quote}"`,
+		]);
+	});
+
+	it("leaves a longer word that starts like their name", () => {
+		const { lines } = cleaned(
+			{
+				ledger: [
+					ledgerRow({ description: "Cy Palmer will mow Lovelaceville." }),
+				],
+			},
+			WITH_AGENDA,
+		);
+		expect(lines).toBe(
+			'ledger row 1, description: kept: code cannot tell who a name is: "[name] will mow Lovelaceville."',
 		);
 	});
 });

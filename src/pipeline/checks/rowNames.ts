@@ -28,7 +28,10 @@ interface RowField {
 	readonly kind: RowKind;
 	readonly number: number;
 	readonly field: string;
-	/** The field's text as it was read, with each name blanked. */
+	/**
+	 * The field's text as it was read, with each name in the row and each public
+	 * commenter's blanked.
+	 */
 	readonly quote: RedactedEvidence;
 }
 
@@ -415,7 +418,11 @@ function fieldReader({
 			),
 		});
 		return {
-			at: { ...at, field, quote: quoteOf(text, uncleared) },
+			at: {
+				...at,
+				field,
+				quote: quoteOf(text, [...uncleared, ...ctx.commenters]),
+			},
 			text: replaced,
 			namesResident: replaced !== text,
 			residentLeft: namesPartOf(replaced, {
