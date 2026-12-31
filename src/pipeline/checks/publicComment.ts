@@ -247,19 +247,52 @@ export function standingOf(name: string, ctx: CheckContext): Standing {
 
 /**
  * The people a public-comment section writes as speakers, by the names written
- * there, less this body's officials. A street, a project or a company the
- * section only mentions is not among them.
+ * there, less this body's officials. A name the section wraps across lines or
+ * writes in capitals is among them. A street, a project or a company the
+ * section only mentions is not.
  */
 export function publicCommenters(ctx: CheckContext): readonly string[] {
 	const sections = ctx.input.sources
 		.filter((source) => source.kind === "documents")
-		.map(({ text }) => publicCommentSection(text) ?? "");
+		.map(({ text }) => inMixedCase(publicCommentSection(text) ?? ""));
 	const speakers = sections.flatMap((section) =>
-		extractNames(section).filter((name) => writtenAsSpeaker(name, section)),
+		[...extractNames(section), ...extractNames(unwrapped(section))].filter(
+			(name) => writtenAsSpeaker(name, section),
+		),
 	);
 	return [...new Set(speakers)].filter(
 		(name) => standingOf(name, ctx) === "resident",
 	);
+}
+
+/** A word in capitals, two letters or more. */
+const CAPITALS = String.raw`\p{Lu}[\p{Lu}'’-]*\p{Lu}`;
+
+/**
+ * Words in capitals as minutes may write a name: two or more on end, or an
+ * honorific with its period and the word after it.
+ */
+const CAPITALS_RUN = new RegExp(
+	String.raw`(?<![\p{L}\d'’-])(?:(?:MR|MRS|MS|DR)\. ${CAPITALS}|${CAPITALS}(?:\s+(?:\p{Lu}\. )?${CAPITALS})+)(?![\p{L}\d])`,
+	"gu",
+);
+
+/**
+ * `text` with each run of words in capitals written as a name is ("ADA
+ * O'BRIEN" as "Ada O'Brien"). A word in capitals on its own, such as an
+ * agency's, is left as it is.
+ */
+function inMixedCase(text: string): string {
+	return text.replace(CAPITALS_RUN, (run) =>
+		run.replace(/(?<=\p{L}|['’](?=\p{L}(?!\p{L})))\p{Lu}/gu, (letter) =>
+			letter.toLowerCase(),
+		),
+	);
+}
+
+/** `text` with the lines of each paragraph joined, so a wrapped name is whole. */
+function unwrapped(text: string): string {
+	return text.replace(/(?<!\n)\n(?!\n)/g, " ");
 }
 
 /** What may stand before a name that opens an entry. */

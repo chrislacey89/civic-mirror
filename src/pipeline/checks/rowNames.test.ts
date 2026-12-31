@@ -216,6 +216,67 @@ describe("withoutResidentNames on how a resident is written", () => {
 	});
 });
 
+/** Minutes whose public-comment section is the one line or lines given. */
+function commentedAs(entry: string): CheckContext {
+	const text = ["Privilege of the Floor", entry, "Supervisor Comments"];
+	return contextOf([{ kind: "documents", text: text.join("\n") }]);
+}
+
+describe("withoutResidentNames on how the minutes write a commenter", () => {
+	it.each([
+		[
+			"wraps the name",
+			"A drain was raised by one Ada\nLovelace asked about it.",
+		],
+		["wraps the entry's name", "Ada\nLovelace, 12 Elm Street, asked about it."],
+		["writes the name in capitals", "ADA LOVELACE asked about flooding."],
+		["wraps a name in capitals", "ADA\nLOVELACE asked about flooding."],
+	])("replaces a commenter where public comment %s", (_how, entry) => {
+		const { rows } = cleaned(
+			{
+				ledger: [
+					ledgerRow({
+						title: "Paid Ada Lovelace for drain",
+						description: "Reimburse ADA LOVELACE for a mailbox.",
+					}),
+				],
+			},
+			commentedAs(entry),
+		);
+		expect(rows.ledger[0]).toMatchObject({
+			title: "Paid a resident for drain",
+			description: "Reimburse a resident for a mailbox.",
+		});
+	});
+
+	it("replaces a commenter written by surname in capitals after an honorific", () => {
+		const { rows } = cleaned(
+			discussion("Drains", "Mr. Lovelace wants a drain."),
+			commentedAs("MR. LOVELACE asked about flooding."),
+		);
+		expect(rows.budgetDiscussions[0]?.notes).toBe("A resident wants a drain.");
+	});
+
+	it("keeps an apostrophe's capital in a name read from capitals", () => {
+		const { rows } = cleaned(
+			discussion("Drains", "Paid Ada O'Brien."),
+			commentedAs("ADA O'BRIEN asked about flooding."),
+		);
+		expect(rows.budgetDiscussions[0]?.notes).toBe("Paid a resident.");
+	});
+
+	it.each([
+		["an agency in capitals", "INDOT asked for a study."],
+		[
+			"capitals that are not a speaker's",
+			"A letter about ADA LOVELACE was read.",
+		],
+	])("reads no commenter in %s", (_what, entry) => {
+		const row = discussion("Drains", "INDOT and Ada Lovelace agreed.");
+		expect(cleaned(row, commentedAs(entry)).lines).not.toContain("replaced");
+	});
+});
+
 describe("withoutResidentNames when part of a resident's name is left", () => {
 	const LEFT = "Ada Lovelace asked about the Lovelace drain.";
 
