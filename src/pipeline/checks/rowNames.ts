@@ -9,6 +9,7 @@ import {
 import { type RedactedEvidence, redactedEvidence } from "./prePublish.ts";
 import {
 	blankNames,
+	pairedFirstNames,
 	publicCommenters,
 	type Standing,
 	standingOf,
@@ -404,6 +405,11 @@ function fieldReader({
 			vendor !== undefined && (namedIn(name, vendor) || namedIn(vendor, name)),
 	);
 	const replaceable = residents.filter((name) => !vendors.includes(name));
+	// A first name paired with a resident's is part of a resident's name too.
+	const pairedWith = (names: readonly string[]) =>
+		names.flatMap((name) => pairedFirstNames(name, ctx.check));
+	const toLeaveNone = [...replaceable, ...pairedWith(replaceable)];
+	const toBlank = [...uncleared, ...ctx.commenters, ...pairedWith(residents)];
 
 	// The vendor is a matter of record, so its name is not a resident's name left
 	// behind. An unidentified name with a resident's surname may be that resident.
@@ -411,7 +417,7 @@ function fieldReader({
 		...(vendor === undefined ? [] : [vendor]),
 		...[...standings].flatMap(([name, standing]) =>
 			replaceable.includes(name) ||
-			(standing === "unresolved" && sharesSurname(name, replaceable))
+			(standing === "unresolved" && sharesSurname(name, toLeaveNone))
 				? []
 				: [name],
 		),
@@ -432,14 +438,14 @@ function fieldReader({
 			),
 		});
 		const residentLeft = namesPartOf(replaced, {
-			residents: replaceable,
+			residents: toLeaveNone,
 			others: notResidents,
 		});
 		return {
 			at: {
 				...at,
 				field,
-				quote: quoteOf(text, [...uncleared, ...ctx.commenters]),
+				quote: quoteOf(text, toBlank),
 			},
 			text: replaced,
 			namesResident: replaced !== text,

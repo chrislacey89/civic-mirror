@@ -253,10 +253,7 @@ export function standingOf(name: string, ctx: CheckContext): Standing {
  * section only mentions is not.
  */
 export function publicCommenters(ctx: CheckContext): readonly string[] {
-	const sections = ctx.input.sources
-		.filter((source) => source.kind === "documents")
-		.map(({ text }) => inMixedCase(publicCommentSection(text) ?? ""));
-	const speakers = sections.flatMap((section) =>
+	const speakers = commentSections(ctx).flatMap((section) =>
 		[
 			...extractNamesWithParticles(section),
 			...extractNamesWithParticles(unwrapped(section)),
@@ -265,6 +262,32 @@ export function publicCommenters(ctx: CheckContext): readonly string[] {
 	return [...new Set(speakers)].filter(
 		(name) => standingOf(name, ctx) === "resident",
 	);
+}
+
+/**
+ * The first names public comment pairs with `name` under one surname ("Ada"
+ * in "Ada and Dan Lovelace"), less this body's officials. A word after another
+ * capitalised word is a surname, not a first name.
+ */
+export function pairedFirstNames(
+	name: string,
+	ctx: CheckContext,
+): readonly string[] {
+	const paired = new RegExp(
+		String.raw`(?<!(?!Residents? )\p{Lu}[\p{L}'’-]* )(?<![\p{L}\d'’-])(?<first>\p{Lu}[\p{L}'’-]*\p{Ll})\s+(?:[Aa]nd|&)\s+${escaped(name).replace(/ /g, String.raw`\s+`)}(?![\p{L}\d])`,
+		"gu",
+	);
+	return commentSections(ctx)
+		.flatMap((section) => [...section.matchAll(paired)])
+		.map((match) => match.groups?.first ?? "")
+		.filter((first) => !onOfficialsList(first, ctx.officials));
+}
+
+/** Each document's public-comment section, with its capitals in mixed case. */
+function commentSections({ input }: CheckContext): string[] {
+	return input.sources
+		.filter((source) => source.kind === "documents")
+		.map(({ text }) => inMixedCase(publicCommentSection(text) ?? ""));
 }
 
 /** A word in capitals, two letters or more. */

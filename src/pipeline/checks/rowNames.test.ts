@@ -826,3 +826,55 @@ describe("withoutResidentNames on a commenter whose surname is a record word", (
 		expect(rows.ledger[0]?.title).toBe("Refund of a resident Payment");
 	});
 });
+
+describe("withoutResidentNames on a couple who share a surname", () => {
+	const ctx = (entry: string) =>
+		contextOf([
+			{
+				kind: "documents",
+				text: MINUTES.replace(
+					"Supervisor Comments",
+					`${entry}\nSupervisor Comments`,
+				),
+			},
+		]);
+
+	it.each([
+		"Cora and Dan Lovelace spoke about the easement.",
+		"Cora & Dan Lovelace spoke about the easement.",
+		"CORA AND DAN LOVELACE: the easement.",
+		"Residents Cora and\nDan Lovelace spoke about the easement.",
+	])("leaves no first name behind where the minutes write %j", (entry) => {
+		const { rows, lines } = cleaned(
+			{
+				ledger: [
+					ledgerRow({
+						title: "Easement from Cora and Dan Lovelace",
+						description: "Easement from Cora and Dan Lovelace.",
+					}),
+				],
+				...discussion("Drains", "Cora and Dan Lovelace asked."),
+			},
+			ctx(entry),
+		);
+
+		expect(rows.ledger[0]?.title).toBe("Item voted on");
+		expect(rows.ledger[0]?.description).toBe(
+			"The description was left out because it named a resident.",
+		);
+		expect(rows.ledger[0]?.amount).toBe(1200);
+		expect(rows.budgetDiscussions[0]?.notes).toBeUndefined();
+		expect(lines).not.toContain("Cora");
+	});
+
+	it("takes no surname before the and as a first name", () => {
+		const entry =
+			"Staff met Cy Reed and Dan Lovelace spoke about the easement.";
+		const row = discussion("Drains", "Dan Lovelace met the Reed family.");
+		const { rows } = cleaned(row, ctx(entry));
+
+		expect(rows.budgetDiscussions[0]?.notes).toBe(
+			"A resident met the Reed family.",
+		);
+	});
+});
