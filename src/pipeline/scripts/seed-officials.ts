@@ -4,7 +4,7 @@ import { config } from "dotenv";
 import { drizzle } from "drizzle-orm/libsql";
 import { Effect } from "effect";
 import * as schema from "#/db/schema.ts";
-import { extractNames } from "#/pipeline/checks/names.ts";
+import { extractNamesWithParticles } from "#/pipeline/checks/names.ts";
 import {
 	StorageService,
 	StorageServiceLive,
@@ -51,7 +51,7 @@ function officialCandidates(
 	const ordered = [...minutes].sort((a, b) => a.date.localeCompare(b.date));
 	const seen = new Map<string, string[]>();
 	for (const { date, text } of ordered) {
-		for (const name of extractNames(text)) {
+		for (const name of extractNamesWithParticles(text)) {
 			if (name.includes(" ")) seen.set(name, [...(seen.get(name) ?? []), date]);
 		}
 	}

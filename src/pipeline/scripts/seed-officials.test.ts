@@ -29,3 +29,21 @@ describe("officialCandidates", () => {
 		expect(officialCandidates(minutes, 4)).toEqual([]);
 	});
 });
+
+describe("officialCandidates on a surname with a particle or a record word", () => {
+	const namesIn = (text: string) =>
+		officialCandidates([meeting("2025-01-13", text)], 1).map(
+			({ name }) => name,
+		);
+
+	it.each([
+		["Town Manager Ada van Buren reported.", "Ada van Buren"],
+		["Mary Ann Lease, Town Manager, reported.", "Mary Ann Lease"],
+	])("lists the whole name in %j", (text, name) => {
+		expect(namesIn(text)).toEqual([name]);
+	});
+
+	it("leaves a record word off a name no one is written as speaking", () => {
+		expect(namesIn("Refund to Ada Lovelace Payment")).toEqual(["Ada Lovelace"]);
+	});
+});
