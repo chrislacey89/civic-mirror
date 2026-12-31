@@ -878,3 +878,30 @@ describe("withoutResidentNames on a couple who share a surname", () => {
 		);
 	});
 });
+
+describe("withoutResidentNames on a resident written with initials", () => {
+	const description = (text: string) =>
+		cleaned({ ledger: [ledgerRow({ description: text })] }).rows.ledger[0]
+			?.description;
+
+	it("replaces the initials along with the name", () => {
+		expect(description("Easement from A. Lovelace and Ms. Lovelace.")).toBe(
+			"Easement from a resident and a resident.",
+		);
+		expect(description("A. B. Lovelace asked. Ms. Lovelace agreed.")).toBe(
+			"A resident asked. A resident agreed.",
+		);
+		expect(description("Easement from Mr. A. Lovelace and Ms. Lovelace.")).toBe(
+			"Easement from a resident and a resident.",
+		);
+	});
+
+	it("keeps a lowercase abbreviation before the name", () => {
+		expect(description("Heard at 7 p.m. Ms. Lovelace asked.")).toBe(
+			"Heard at 7 p.m. A resident asked.",
+		);
+		expect(description("Heard at 7 p.m. Lovelace and Ms. Lovelace.")).toBe(
+			"Heard at 7 p.m. A resident and a resident.",
+		);
+	});
+});

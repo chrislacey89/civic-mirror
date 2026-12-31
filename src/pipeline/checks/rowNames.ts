@@ -533,8 +533,11 @@ interface People {
 	readonly others: readonly string[];
 }
 
-/** An article, "resident" and an honorific, which "a resident" stands in for. */
-const BEFORE_NAME = String.raw`(?:(?:an?|the)\s+)?(?:resident\s+)?(?:(?:mr|mrs|ms|dr|rev)\.?\s+)?`;
+/**
+ * An article, "resident", an honorific and initials, which "a resident" stands
+ * in for.
+ */
+const BEFORE_NAME = String.raw`(?:(?:an?|the)\s+)?(?:resident\s+)?(?:(?:mr|mrs|ms|dr|rev)\.?\s+)?(?<initials>(?:\p{L}\.\s*)*)`;
 const AFTER_NAME = String.raw`(?:,?\s+(?:jr|sr)\b\.?|\s+(?:ii|iii|iv)\b)?`;
 
 /**
@@ -559,8 +562,12 @@ function replaceResidents(text: string, { residents, others }: People): string {
 				: name === written || name.toUpperCase() === written,
 		);
 		if (!isResident) return match;
-		const before = text.slice(0, rest.at(-3));
-		return /(?:^|[.!?]\s+)["“(]?$/.test(before) ? "A resident" : "a resident";
+		// An initial is a capital: "p.m." before a name stays.
+		const kept =
+			String(rest.at(-1).initials).match(/^.*\p{Ll}\.\s*/su)?.[0] ?? "";
+		const before = text.slice(0, rest.at(-3)) + kept;
+		const opens = /(?:^|[.!?]\s+)["“(]?$/.test(before);
+		return `${kept}${opens ? "A resident" : "a resident"}`;
 	});
 }
 
