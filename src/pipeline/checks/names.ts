@@ -60,7 +60,7 @@ const SUFFIXES: ReadonlySet<string> = new Set(["jr", "sr"]);
  * verbs and the ones the summaries use beside them. A capitalised word alone
  * may be anything, so it is read as a name only here or after a title.
  */
-const ATTRIBUTION =
+export const ATTRIBUTION =
 	/^ (?:(?:also|then|later|again) )?(?:acknowledged|added|advised|agreed|announced|asked|clarified|confirmed|discussed|encouraged|explained|expressed|informed|introduced|mentioned|moved|noted|offered|presented|proposed|questioned|recommended|reminded|reported|requested|said|seconded|stated|suggested|thanked|told|voted|warned)\b/;
 
 /**
