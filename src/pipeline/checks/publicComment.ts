@@ -6,6 +6,7 @@ import {
 	namedIn,
 	namesInPassage,
 	onOfficialsList,
+	PARTICLES,
 	writtenInCapitals,
 } from "./names.ts";
 import type { CheckContext, CodeCheck, WriteUp } from "./types.ts";
@@ -239,7 +240,10 @@ export function standingOf(name: string, ctx: CheckContext): Standing {
 		.map(({ text }) => ({ text, section: publicCommentSection(text) }));
 	const everything = documents.map(({ text }) => text).join("\n");
 	if (writtenAsPlace(name, everything)) return "resolved";
-	if (documents.some(({ section }) => section && writes(name, section))) {
+	const inSection = (section: string) =>
+		writes(name, section) ||
+		surnameAfterHonorific(name, withoutOwnParticles(name, section));
+	if (documents.some(({ section }) => section && inSection(section))) {
 		return "resident";
 	}
 	const naming = documents.filter(({ text }) => writes(name, text));
@@ -255,12 +259,14 @@ export function standingOf(name: string, ctx: CheckContext): Standing {
  * section only mentions is not.
  */
 export function publicCommenters(ctx: CheckContext): readonly string[] {
-	const speakers = commentSections(ctx).flatMap((section) =>
-		[
+	const speakers = commentSections(ctx).flatMap((written) => {
+		// "Mr. van Buren" is read as "Mr. Buren", a surname after an honorific.
+		const section = withoutParticles(written, [...PARTICLES]);
+		return [
 			...extractNamesWithParticles(section),
 			...extractNamesWithParticles(unwrapped(section)),
-		].filter((name) => writtenAsSpeaker(name, section)),
-	);
+		].filter((name) => writtenAsSpeaker(name, section));
+	});
 	return [...new Set(speakers)].filter(
 		(name) => standingOf(name, ctx) === "resident",
 	);
@@ -364,6 +370,30 @@ function opensEntry(before: string): boolean {
 		ENTRY_LEAD.test(lead) &&
 		(above === "" || /[.!?:]["”)]?$/.test(above) || headsSection(above))
 	);
+}
+
+/** `section` less the particles of `name` that it writes after an honorific. */
+function withoutOwnParticles(name: string, section: string): string {
+	const own = name
+		.split(" ")
+		.slice(1, -1)
+		.map((word) => word.toLowerCase())
+		.filter((word) => PARTICLES.has(word));
+	const capitalised = own.map((w) => w.charAt(0).toUpperCase() + w.slice(1));
+	return withoutParticles(section, [...own, ...capitalised]);
+}
+
+/**
+ * `text` less any of `particles` between an honorific and the capitalised word
+ * after it.
+ */
+function withoutParticles(text: string, particles: readonly string[]): string {
+	if (particles.length === 0) return text;
+	const between = new RegExp(
+		String.raw`(?<![\p{L}])(?<honorific>(?:Mr|Mrs|Ms|Dr|MR|MRS|MS|DR)\.?\s+)(?:(?:${particles.join("|")})\s+)+(?=\p{Lu})`,
+		"gu",
+	);
+	return text.replace(between, "$<honorific>");
 }
 
 function writes(name: string, text: string): boolean {

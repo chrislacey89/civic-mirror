@@ -1007,3 +1007,31 @@ describe.each([
 		expect(notes).toEqual(["ledger row 1, description: replaced"]);
 	});
 });
+
+describe("withoutResidentNames on a speaker written by an honorific and a particle", () => {
+	const title = (line: string, written: string) =>
+		withoutResidentNames(
+			rowsOf({ ledger: [ledgerRow({ title: written })] }),
+			contextOf([
+				{
+					kind: "documents",
+					text: ["Privilege of the Floor", line, "Supervisor Comments"].join(
+						"\n",
+					),
+				},
+			]),
+		).rows.ledger[0]?.title;
+
+	it.each([
+		"Mr. van Buren spoke.",
+		"Mr. van Buren, 12 Elm Street, asked about flooding.",
+	])("replaces the whole name where the minutes write %j", (line) => {
+		expect(title(line, "Refund to Ada van Buren")).toBe("Refund to a resident");
+	});
+
+	it("keeps the name of someone without the particle's surname", () => {
+		expect(title("Mr. van Buren spoke.", "Refund to Bo Reed")).toBe(
+			"Refund to Bo Reed",
+		);
+	});
+});

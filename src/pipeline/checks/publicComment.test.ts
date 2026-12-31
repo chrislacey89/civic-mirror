@@ -953,3 +953,40 @@ describe("publicCommentCheck on a summary that writes a name another way", () =>
 		expect(a5(prose)?.outcome).toBe("pass");
 	});
 });
+
+describe("publicCommentCheck on a surname with particles after an honorific", () => {
+	const a5 = (lines: string, name: string) =>
+		publicCommentCheck.run(
+			draftOf(`A refund went to ${name}.`),
+			contextOf(`Privilege of the Floor\n${lines}\nSupervisor Comments`),
+		).A5?.outcome;
+
+	it.each([
+		["Mr. van Buren spoke.", "Ada van Buren"],
+		["Mr. Van Buren spoke.", "Ada van Buren"],
+		["Mr. van\nBuren spoke.", "Ada van Buren"],
+		["Mr. van Buren spoke.", "Ada Van Buren"],
+		["Ms. de la Cruz spoke.", "Ana de la Cruz"],
+		["Mr. Buren spoke.", "Ada van Buren"],
+	])("fails a name where the section writes %j", (lines, name) => {
+		expect(a5(lines, name)).toBe("fail");
+	});
+
+	it.each([
+		["Mr. van Buren spoke.", "Ada Buren"],
+		["Mr. van Reed spoke.", "Ada van Buren"],
+	])("does not fail where the section writes %j and the draft %s", (lines, name) => {
+		expect(a5(lines, name)).toBe("unchecked");
+	});
+
+	it("does not clear a name that only an honorific outside the section writes", () => {
+		const minutes =
+			"Privilege of the Floor\nThree residents spoke.\nSupervisor Comments\nMr. van Buren presented the bid.";
+		expect(
+			publicCommentCheck.run(
+				draftOf("A refund went to Ada van Buren."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("unchecked");
+	});
+});
