@@ -4,7 +4,7 @@ import type { Official } from "#/pipeline/officials/types.ts";
 import type { LabelledSource } from "#/pipeline/sources.ts";
 import { feedbackFrom } from "./feedback.ts";
 import { runCodeChecks } from "./index.ts";
-import { extractNames, namesCheck } from "./names.ts";
+import { extractNames, namesCheck, RECORD_WORDS } from "./names.ts";
 import type { CheckContext, WriteUp } from "./types.ts";
 
 function contextOf(sources: LabelledSource[]): CheckContext {
@@ -187,6 +187,49 @@ function official(name: string, variants: string[] = []): Official {
 		served: { from: "2020-01-01", to: null },
 	};
 }
+
+describe("extractNames on the words a ledger is written with", () => {
+	it.each([
+		"Accounts Payable Vouchers and Payroll",
+		"Total proposed budget for township assistance.",
+		"Board Member Payments",
+		"Total Revenues of Major Funds",
+		"Proposed Budget and Financial Projections",
+		"Global Sweeper",
+		"Disc Golf Course",
+		"Septic Dumping Rates Increase",
+		"Debt Appropriations",
+		"Minutes Approval Date",
+		"Employee One-Time Bonus",
+	])("reads no person in %j", (text) => {
+		expect(extractNames(text)).toEqual([]);
+	});
+
+	const words = [...RECORD_WORDS].map(
+		(word) => word.charAt(0).toUpperCase() + word.slice(1),
+	);
+
+	it.each(words)("still reads the person beside %s", (word) => {
+		expect(extractNames(`${word} Ada Lovelace`)).toEqual(["Ada Lovelace"]);
+		expect(extractNames(`Ada Lovelace ${word}`)).toEqual(["Ada Lovelace"]);
+	});
+
+	it.each(
+		words,
+	)("still reads a last name on its own beside %s as a name", (word) => {
+		expect(extractNames(`Lovelace ${word}`)).toEqual([`Lovelace ${word}`]);
+		expect(extractNames(`${word} Lovelace`)).toEqual([`${word} Lovelace`]);
+	});
+
+	it.each(words)("fails A1 for an invented person beside %s", (word) => {
+		expect(
+			namesCheck.run(
+				draftOf(`The council approved ${word} Kevin Palmer.`),
+				contextOf([{ kind: "documents", text: "Kevin Patton presented." }]),
+			).A1?.outcome,
+		).toBe("fail");
+	});
+});
 
 describe("namesCheck grounding", () => {
 	const speaks = draftOf("Town Manager Ada Lovelace spoke.");

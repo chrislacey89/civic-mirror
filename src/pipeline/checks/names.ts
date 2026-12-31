@@ -85,6 +85,19 @@ const NOT_A_PERSON: ReadonlySet<string> = new Set(
 	),
 );
 
+/**
+ * Words the records title money and motions with ("Accounts Payable Vouchers",
+ * "Total Revenues"). They are trimmed from the ends of a run, and a run names
+ * no one only when every word is one of them, so none can hide a person written
+ * beside it: "Approve Ada Lovelace" still names Ada Lovelace. A word that is
+ * also a first or last name (Bond, Grant, Price) does not belong here.
+ */
+export const RECORD_WORDS: ReadonlySet<string> = new Set(
+	"accounts acknowledgement additional agenda appropriating appropriation appropriations approval approve approving asset assets award bid bids bonus capital certifications consent course date debt declaration disc disposal dumping employee establish expenses facilities financial financing global golf improvement improvements increase increases initial items labor lease list maintenance memorandum minutes one-time operating order outlay parcel parcels payable payment payments payroll projection projections projects proposed pumper purchase rate rates received replacement revenue revenues roof septic surplus sweeper table total training truck two updated updating voucher vouchers".split(
+		" ",
+	),
+);
+
 /** First in a street's name ("South Ridge Lane"), never in a person's. */
 const DIRECTIONS: ReadonlySet<string> = new Set([
 	"north",
@@ -136,10 +149,27 @@ function nameIn(run: string, after: string): string | null {
 	}
 	if (DIRECTIONS.has(wordOf(rest[0] ?? "")) && rest.length > 1) return null;
 	if (rest.some((word) => NOT_A_PERSON.has(wordOf(word)))) return null;
-	const full = rest.filter((word) => !/^\p{Lu}\.$/u.test(word)).length >= 2;
+	const person = withoutRecordWords(rest);
+	if (person.length === 0) return null;
+	if (isFullName(person)) return person.join(" ");
 	const lastNameAlone =
 		rest.length === 1 && (lastTitle !== -1 || ATTRIBUTION.test(after));
-	return full || lastNameAlone ? rest.join(" ") : null;
+	// One word beside a record word may be a last name ("Reed Payments"), so
+	// the run is kept as written.
+	return isFullName(rest) || lastNameAlone ? rest.join(" ") : null;
+}
+
+/** Whether `words` has a first and a last name; an initial is neither. */
+function isFullName(words: readonly string[]): boolean {
+	return words.filter((word) => !/^\p{Lu}\.$/u.test(word)).length >= 2;
+}
+
+/** `words` less the record words at either end. */
+function withoutRecordWords(words: readonly string[]): readonly string[] {
+	const isRecordWord = (word: string) => RECORD_WORDS.has(wordOf(word));
+	const first = words.findIndex((word) => !isRecordWord(word));
+	const last = words.findLastIndex((word) => !isRecordWord(word));
+	return first === -1 ? [] : words.slice(first, last + 1);
 }
 
 /**
