@@ -319,6 +319,28 @@ describe("withoutResidentNames when part of a resident's name is left", () => {
 		]);
 	});
 
+	it.each([
+		"",
+		"  ",
+	])("gives a ledger title a neutral one when the category is the blank %j", (budgetCategory) => {
+		const { rows } = cleaned({
+			ledger: [ledgerRow({ title: LEFT, budgetCategory })],
+		});
+		expect(rows.ledger).toEqual([
+			ledgerRow({
+				title: "Item voted on",
+				budgetCategory,
+			}),
+		]);
+	});
+
+	it("gives a ledger title a one-letter category, which is not blank", () => {
+		const { rows } = cleaned({
+			ledger: [ledgerRow({ title: LEFT, budgetCategory: "A" })],
+		});
+		expect(rows.ledger[0]?.title).toBe("A");
+	});
+
 	it("finds a surname in one field that only another field gives in full", () => {
 		const { rows, notes } = cleaned(
 			discussion("The Lovelace drain", "Ada Lovelace asked for it."),

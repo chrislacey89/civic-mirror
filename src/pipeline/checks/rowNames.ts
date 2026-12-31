@@ -200,9 +200,9 @@ function cleanedLedgerRow(
 	return { row: cleaned, notes };
 }
 
-/** A ledger row's category, unless that may name a resident too. */
+/** A ledger row's category, unless it is blank or may name a resident too. */
 function neutralTitle(category: Reading | undefined): string {
-	return category === undefined || mayNameResident(category)
+	return !category?.text.trim() || mayNameResident(category)
 		? NEUTRAL_TITLE
 		: category.text;
 }
