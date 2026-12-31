@@ -597,13 +597,18 @@ function namesPartOf(text: string, { residents, others }: People): boolean {
 		.flatMap((word) => [word, word.toUpperCase()]);
 	if (parts.length === 0) return false;
 	const rest = others.reduce(
-		(left, name) => left.replace(new RegExp(namePattern(name), "gu"), " "),
+		(left, name) => left.replace(wholeWords(namePattern(name), "gu"), " "),
 		text,
 	);
+	return wholeWords(parts.map(namePattern).join("|"), "u").test(rest);
+}
+
+/** A pattern for `source` where no letter or digit runs on from either end. */
+function wholeWords(source: string, flags: string): RegExp {
 	return new RegExp(
-		String.raw`(?<![\p{L}\d])(?:${parts.map(namePattern).join("|")})(?![\p{L}\d])`,
-		"u",
-	).test(rest);
+		String.raw`(?<![\p{L}\d])(?:${source})(?![\p{L}\d])`,
+		flags,
+	);
 }
 
 function sharesSurname(name: string, residents: readonly string[]): boolean {
