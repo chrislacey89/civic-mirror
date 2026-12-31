@@ -607,6 +607,67 @@ describe("withoutResidentNames on a public-comment name that is not a speaker's"
 	});
 });
 
+describe("withoutResidentNames on a commenter's surname alone", () => {
+	const ALONE = "Concerns from Lovelace about drains";
+
+	it("keeps a ledger row unchanged and lists it", () => {
+		const row = ledgerRow({
+			title: "Easement on the Lovelace property",
+			description: "Approved the LOVELACE refund.",
+		});
+		const { rows, notes, lines } = cleaned({ ledger: [row] });
+		expect(rows.ledger).toEqual([row]);
+		expect(notes).toEqual([
+			"ledger row 1, title: unidentified-kept",
+			"ledger row 1, description: unidentified-kept",
+		]);
+		expect(lines).not.toMatch(/lovelace/i);
+		expect(namesInRows(rowsOf({ ledger: [row] }), contextOf())).toHaveLength(2);
+	});
+
+	it("leaves out a discussion's notes, the row when the topic has it, and a disagreement", () => {
+		const { rows } = cleaned({
+			budgetDiscussions: [
+				{ topic: "Drains", notes: ALONE },
+				{ topic: "The Lovelace drain" },
+			],
+			sourceDisagreements: [
+				{ topic: "Drain", documentsSay: ALONE, transcriptSays: "$5" },
+			],
+		});
+		expect(rows.budgetDiscussions).toEqual([{ topic: "Drains" }]);
+		expect(rows.sourceDisagreements).toEqual([]);
+	});
+
+	it.each([
+		["another person's full name", "Rezone for Dan Lovelace", undefined],
+		["the vendor's name", "Work by Lovelace Paving", "Lovelace Paving LLC"],
+		["a longer word", "Work in Lovelaceville", undefined],
+		["a first name alone", "The Ada ramp", undefined],
+	])("passes the surname in %s", (_what, description, vendor) => {
+		const row = ledgerRow({
+			description,
+			...(vendor === undefined ? {} : { vendor }),
+		});
+		expect(namesInRows(rowsOf({ ledger: [row] }), contextOf())).toEqual([]);
+	});
+
+	it("passes a surname an official shares", () => {
+		const official: Official = {
+			name: "Grace Lovelace",
+			variants: [],
+			role: "Town Council member",
+			served: { from: "2024-01-01", to: null },
+		};
+		const row = discussion("Drains", ALONE);
+		expect(cleaned(row, contextOf(undefined, [official]))).toEqual({
+			rows: rowsOf(row),
+			notes: [],
+			lines: "",
+		});
+	});
+});
+
 describe("namesInRows", () => {
 	it("finds each row and field that names someone, and passes the rest", () => {
 		const found = namesInRows(

@@ -1,6 +1,6 @@
 import type { SummarizationOutput } from "#/pipeline/services/SummarizationService.ts";
 import type { SourceDisagreement } from "#/pipeline/sources.ts";
-import { extractNames, namedIn } from "./names.ts";
+import { extractNames, namedIn, onOfficialsList } from "./names.ts";
 import { type RedactedEvidence, redactedEvidence } from "./prePublish.ts";
 import {
 	blankNames,
@@ -409,6 +409,12 @@ function fieldReader({
 		),
 	];
 
+	const surnames = surnamesAlone(vendor, ctx);
+	const fullNames = [
+		...(vendor === undefined ? [] : [vendor]),
+		...[...standings.keys()].filter((name) => name.includes(" ")),
+	];
+
 	return (field, text) => {
 		const names = peopleIn(text, ctx);
 		const replaced = replaceResidents(text, {
@@ -416,6 +422,10 @@ function fieldReader({
 			others: [...standings.keys()].filter(
 				(name) => !replaceable.includes(name),
 			),
+		});
+		const residentLeft = namesPartOf(replaced, {
+			residents: replaceable,
+			others: notResidents,
 		});
 		return {
 			at: {
@@ -425,14 +435,31 @@ function fieldReader({
 			},
 			text: replaced,
 			namesResident: replaced !== text,
-			residentLeft: namesPartOf(replaced, {
-				residents: replaceable,
-				others: notResidents,
-			}),
+			residentLeft,
 			namesVendor: names.some((name) => vendors.includes(name)),
-			unidentified: names.some((name) => standings.get(name) === "unresolved"),
+			unidentified:
+				names.some((name) => standings.get(name) === "unresolved") ||
+				(!residentLeft &&
+					namesPartOf(replaced, { residents: surnames, others: fullNames })),
 		};
 	};
+}
+
+/**
+ * Each public commenter's surname that no official and not the row's vendor
+ * shares. Written alone, it is a name code cannot identify.
+ */
+function surnamesAlone(
+	vendor: string | undefined,
+	{ check, commenters }: RowContext,
+): string[] {
+	return commenters
+		.map(surnameOf)
+		.filter(
+			(surname) =>
+				!onOfficialsList(surname, check.officials) &&
+				!(vendor !== undefined && namedIn(surname, vendor)),
+		);
 }
 
 /**
@@ -541,8 +568,13 @@ function namesPartOf(text: string, { residents, others }: People): boolean {
 }
 
 function sharesSurname(name: string, residents: readonly string[]): boolean {
-	const surname = name.split(" ").at(-1);
-	return residents.some((resident) => resident.split(" ").at(-1) === surname);
+	const surname = surnameOf(name);
+	return residents.some((resident) => surnameOf(resident) === surname);
+}
+
+/** The last word of `name`. */
+function surnameOf(name: string): string {
+	return name.slice(name.lastIndexOf(" ") + 1);
 }
 
 /** A regular expression's source for `name`, whatever space parts its words. */
