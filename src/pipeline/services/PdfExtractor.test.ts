@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { publicCommentCheck } from "#/pipeline/checks/publicComment.ts";
 import { extractPdfText, type PdfExtractorDeps } from "./PdfExtractor.ts";
 
 const FIXTURE_URL = new URL(
@@ -21,8 +22,80 @@ async function loadFixtureBytes(url: URL = FIXTURE_URL): Promise<ArrayBuffer> {
 	);
 }
 
+/** A PDF with a text layer: one page per list, one printed line per string. */
+function pdfOf(pages: readonly (readonly string[])[]): ArrayBuffer {
+	const pageIds = pages.map((_, index) => 4 + index * 2);
+	const objects = [
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		`<< /Type /Pages /Count ${pages.length} /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] >>`,
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+		...pages.flatMap((lines, index) => {
+			const drawn = lines.map((line) => `(${line}) Tj T*`).join(" ");
+			const content = `BT /F1 12 Tf 14 TL 72 720 Td ${drawn} ET`;
+			return [
+				`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + index * 2} 0 R >>`,
+				`<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+			];
+		}),
+	];
+	let file = "%PDF-1.4\n";
+	const offsets = objects.map((body, index) => {
+		const offset = file.length;
+		file += `${index + 1} 0 obj\n${body}\nendobj\n`;
+		return offset;
+	});
+	const entries = offsets.map(
+		(offset) => `${String(offset).padStart(10, "0")} 00000 n \n`,
+	);
+	const size = objects.length + 1;
+	file += `xref\n0 ${size}\n0000000000 65535 f \n${entries.join("")}trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${file.length}\n%%EOF`;
+	return new TextEncoder().encode(file).buffer;
+}
+
 describe("extractPdfText", () => {
 	describe("text-layer path", () => {
+		it("If a PDF has a text layer, then its text keeps its line breaks, with a blank line between pages", async () => {
+			const result = await extractPdfText(
+				pdfOf([
+					["Privilege of the Floor", "No one spoke."],
+					["Adjournment", "Ayes    Nays"],
+				]),
+			);
+
+			expect(result).toEqual({
+				method: "text-layer",
+				text: "Privilege of the Floor\nNo one spoke.\n\nAdjournment\nAyes Nays",
+			});
+		});
+
+		it("holds a resident named from the public-comment section of a text-layer PDF", async () => {
+			const { text } = await extractPdfText(
+				pdfOf([
+					[
+						"Privilege of the Floor",
+						"Ada Lovelace, 12 Elm Street, asked about flooding.",
+						"Supervisor Comments",
+						"Bo Reed reported on the move.",
+					],
+				]),
+			);
+			const verdictOn = (prose: string) =>
+				publicCommentCheck.run(
+					{ highlights: [], prose },
+					{
+						input: {
+							sources: [{ kind: "documents", text }],
+							meetingContext: "Town Council, May 27, 2025",
+						},
+						ledger: [],
+						officials: [],
+					},
+				).A5?.outcome;
+
+			expect(verdictOn("Ada Lovelace asked about flooding.")).toBe("fail");
+			expect(verdictOn("Bo Reed reported on the move.")).toBe("pass");
+		});
+
 		it("returns text with method='text-layer' for a real multi-page PDF", async () => {
 			const bytes = await loadFixtureBytes();
 
