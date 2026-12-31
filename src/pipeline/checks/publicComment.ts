@@ -266,21 +266,40 @@ export function publicCommenters(ctx: CheckContext): readonly string[] {
 
 /**
  * The first names public comment pairs with `name` under one surname ("Ada"
- * in "Ada and Dan Lovelace"), less this body's officials. A word after another
- * capitalised word is a surname, not a first name.
+ * in "Ada and Dan Lovelace"), less this body's officials.
  */
 export function pairedFirstNames(
 	name: string,
 	ctx: CheckContext,
 ): readonly string[] {
+	return firstNamesPairedIn({
+		name,
+		texts: commentSections(ctx),
+		officials: ctx.officials,
+	});
+}
+
+/**
+ * The first names `texts` pair with `name`, less `officials`. A word after
+ * another capitalised word is a surname, not a first name.
+ */
+function firstNamesPairedIn({
+	name,
+	texts,
+	officials,
+}: {
+	name: string;
+	texts: readonly string[];
+	officials: CheckContext["officials"];
+}): readonly string[] {
 	const paired = new RegExp(
 		String.raw`(?<!(?!Residents? )\p{Lu}[\p{L}'’-]* )(?<![\p{L}\d'’-])(?<first>\p{Lu}[\p{L}'’-]*\p{Ll})\s+(?:[Aa]nd|&)\s+${escaped(name).replace(/ /g, String.raw`\s+`)}(?![\p{L}\d])`,
 		"gu",
 	);
-	return commentSections(ctx)
-		.flatMap((section) => [...section.matchAll(paired)])
+	return texts
+		.flatMap((text) => [...text.matchAll(paired)])
 		.map((match) => match.groups?.first ?? "")
-		.filter((first) => !onOfficialsList(first, ctx.officials));
+		.filter((first) => !onOfficialsList(first, officials));
 }
 
 /** Each document's public-comment section, with its capitals in mixed case. */
@@ -407,6 +426,26 @@ export function unresolvedNames(
 }
 
 /**
+ * Every name A5's evidence blanks: the draft's flagged names, the meeting's
+ * public commenters, and the first names that public comment or the draft
+ * pairs with any of them.
+ */
+function namesToBlank(
+	flagged: readonly string[],
+	draft: WriteUp,
+	ctx: CheckContext,
+): readonly string[] {
+	const names = [...flagged, ...publicCommenters(ctx)];
+	const texts = [...commentSections(ctx), ...passagesOf(draft)];
+	return [
+		...names,
+		...names.flatMap((name) =>
+			firstNamesPairedIn({ name, texts, officials: ctx.officials }),
+		),
+	];
+}
+
+/**
  * A5. Officials by name and role; the public by count. A resident named
  * from the public-comment section fails; a name code cannot resolve leaves
  * A5 unchecked, which holds the draft until a judge resolves it.
@@ -418,17 +457,18 @@ export const publicCommentCheck: CodeCheck = {
 		const flagged = names
 			.filter(({ standing }) => standing !== "resolved")
 			.map(({ name }) => name);
+		const blanked = namesToBlank(flagged, draft, ctx);
 		const failures = names
 			.filter(({ standing }) => standing === "resident")
 			.map(
 				({ name, passage }) =>
-					`a resident at public comment is named: ${redacted(name, passage, flagged)}`,
+					`a resident at public comment is named: ${redacted(name, passage, blanked)}`,
 			);
 		const unresolved = names
 			.filter(({ standing }) => standing === "unresolved")
 			.map(
 				({ name, passage }) =>
-					`a name is on no officials list and code cannot tell who it is: ${redacted(name, passage, flagged)}`,
+					`a name is on no officials list and code cannot tell who it is: ${redacted(name, passage, blanked)}`,
 			);
 		return { A5: failOrPass(failures, unresolved) };
 	},

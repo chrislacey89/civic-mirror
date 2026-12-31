@@ -865,3 +865,51 @@ describe("publicCommentCheck on what a qualified heading may decide", () => {
 		);
 	});
 });
+
+describe("A5 evidence on names the draft's flagged names do not cover", () => {
+	const evidenceOf = (prose: string, minutes: string) => {
+		const verdict = publicCommentCheck.run(
+			draftOf(prose),
+			contextOf(minutes),
+		).A5;
+		return verdict?.outcome === "fail"
+			? verdict.evidence
+			: verdict?.outcome === "unchecked"
+				? verdict.reason
+				: "";
+	};
+
+	it("blanks a commenter's surname written alone beside another flagged name", () => {
+		const minutes =
+			"Privilege of the Floor\nAda Lovelace, 12 Elm Street, spoke.\nBo Reed asked about flooding.\nAdjournment";
+		expect(
+			evidenceOf("Bo Reed asked about the Lovelace culvert.", minutes),
+		).toBe(
+			'a resident at public comment is named: "[name] asked about the [name] culvert." (name at 0)',
+		);
+	});
+
+	it.each([
+		"Privilege of the Floor\nAda and Dan Lovelace spoke.\nAdjournment",
+		"Privilege of the Floor\nDan Lovelace spoke.\nAdjournment",
+		"Old Business\nDan Lovelace spoke.",
+	])("blanks a first name paired under one surname, given %j", (minutes) => {
+		const evidence = evidenceOf(
+			"Ada and Dan Lovelace asked about flooding.",
+			minutes,
+		);
+		expect(evidence).toContain('"[name] and [name] asked about flooding."');
+		expect(evidence).not.toMatch(/Ada|Dan|Lovelace/);
+	});
+
+	it("keeps words that are no part of a flagged or commenter's name", () => {
+		expect(
+			evidenceOf(
+				"Dan Lovelace asked about Elm Street and Oak Street.",
+				"Privilege of the Floor\nDan Lovelace spoke.\nAdjournment",
+			),
+		).toBe(
+			'a resident at public comment is named: "[name] asked about Elm Street and Oak Street." (name at 0)',
+		);
+	});
+});
