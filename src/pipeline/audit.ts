@@ -5,16 +5,22 @@ import {
 	type RedactedEvidence,
 	redactedEvidence,
 } from "#/pipeline/checks/prePublish.ts";
-import type { CheckId, Verdict } from "#/pipeline/checks/types.ts";
+import { describeRowFinding, namesInRows } from "#/pipeline/checks/rowNames.ts";
+import type {
+	CheckContext,
+	CheckId,
+	Verdict,
+} from "#/pipeline/checks/types.ts";
 import type { DatabaseError } from "#/pipeline/errors.ts";
 import { officialsFor } from "#/pipeline/officials/index.ts";
 import { StorageService } from "#/pipeline/services/StorageService.ts";
 import { readableSources } from "#/pipeline/sources.ts";
 
 /**
- * One verdict short of a pass on one stored summary. `evidence` is what may
- * be printed: it went through `redactedEvidence` with the rest of that
- * meeting's non-passes, so a quote is withheld when A5 fails there.
+ * One verdict short of a pass on one stored summary, or a name in one of the
+ * rows beside it, which is an A5 finding that says which row. `evidence` is
+ * what may be printed: it went through `redactedEvidence` with the rest of
+ * that meeting's non-passes, so a quote is withheld when A5 fails there.
  */
 type AuditFinding = {
 	date: string;
@@ -24,9 +30,10 @@ type AuditFinding = {
 
 /**
  * Runs the registered code checks over every summary a body has stored, held
- * or published, and returns each verdict that is not a pass, oldest meeting
- * first. Reads only: nothing is written, so a check can be measured against
- * the published summaries before it is enforced.
+ * or published, and reads its ledger rows, budget discussions and source
+ * disagreements for names. Returns each finding, oldest meeting first. Reads
+ * only: nothing is written, so a check can be measured against the published
+ * summaries before it is enforced.
  */
 function auditSummaries(input: {
 	bodySlug: string;
@@ -45,21 +52,35 @@ function auditSummaries(input: {
 			const stored = yield* storage.getStoredWriteUp(meeting.meetingId);
 			if (stored === null) continue;
 			const sources = yield* storage.getMeetingSources(meeting.meetingId);
-			const report = runCodeChecks(stored.writeUp, {
+			const context: CheckContext = {
 				input: {
 					sources: readableSources(sources),
 					meetingContext: `${input.bodySlug}, ${meeting.date}`,
 				},
 				ledger: stored.ledger,
 				officials: officialsFor(input.bodySlug, meeting.date),
-			});
+			};
+			const report = runCodeChecks(stored.writeUp, context);
+			const rowFindings = namesInRows(stored, context);
 			const nonPasses = (
 				Object.entries(report.verdicts) as [CheckId, Verdict][]
 			).flatMap(([checkId, verdict]) =>
 				verdict.outcome === "pass" ? [] : [{ checkId, verdict }],
 			);
-			const evidence = redactedEvidence(
-				nonPasses.map(
+			// A row that names a resident is among the A5 failures: a word of the
+			// name can stand in the summary where the checks do not read it as one.
+			const residentsInRows = rowFindings
+				.filter(({ names }) => names === "resident")
+				.map(
+					(finding): GateFailEvidence<CheckId> => ({
+						id: "A5",
+						outcome: "fail",
+						evidence: describeRowFinding(finding),
+						judged: false,
+					}),
+				);
+			const evidence = redactedEvidence([
+				...nonPasses.map(
 					({ checkId, verdict }): GateFailEvidence<CheckId> =>
 						verdict.outcome === "fail"
 							? {
@@ -75,7 +96,8 @@ function auditSummaries(input: {
 									judged: false,
 								},
 				),
-			);
+				...residentsInRows,
+			]);
 			nonPasses.forEach(({ checkId }, i) => {
 				if (input.checkId !== undefined && checkId !== input.checkId) return;
 				findings.push({
@@ -84,6 +106,14 @@ function auditSummaries(input: {
 					evidence: evidence[i] as RedactedEvidence,
 				});
 			});
+			if (input.checkId !== undefined && input.checkId !== "A5") continue;
+			for (const finding of rowFindings) {
+				findings.push({
+					date: meeting.date,
+					checkId: "A5",
+					evidence: describeRowFinding(finding),
+				});
+			}
 		}
 		return findings;
 	});

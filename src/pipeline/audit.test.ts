@@ -8,6 +8,7 @@ import {
 	StorageService,
 	StorageServiceLive,
 } from "#/pipeline/services/StorageService.ts";
+import type { SourceDisagreement } from "#/pipeline/sources.ts";
 import { createMigratedTestDb } from "#/pipeline/test-db.ts";
 
 const BODY = { slug: "town-council", name: "Town Council" };
@@ -217,6 +218,140 @@ describe("auditSummaries when A5 fails", () => {
 			"unchecked",
 		);
 		expect(printed).not.toContain("Lovelace");
+	});
+});
+
+describe("auditSummaries on names in the rows beside a summary", () => {
+	const MINUTES = [
+		"Old Business",
+		"The council approved the paving bid.",
+		"Privilege of the Floor",
+		"Ada Lovelace, 12 Elm Street, asked about flooding.",
+		"Supervisor Comments",
+		"The supervisors had nothing to add.",
+	].join("\n");
+	const DECISION = {
+		title: "Paving bid",
+		description: "Approved the paving bid.",
+		amount: 0,
+		originalAmount: "not stated",
+		status: "approved" as const,
+		confidence: 0.9,
+		isRecurring: false,
+	};
+
+	async function auditRows(
+		rows: {
+			fiscalDecisions?: (typeof DECISION)[];
+			budgetDiscussions?: { topic: string; notes?: string }[];
+			sourceDisagreements?: SourceDisagreement[];
+		},
+		options: { prose?: string; checkId?: "A5" | "TRUNC" } = {},
+	) {
+		const db = await createMigratedTestDb();
+		await db
+			.insert(schema.governingBodies)
+			.values({ name: BODY.name, slug: BODY.slug, type: "town" })
+			.run();
+		const findings = await Effect.runPromise(
+			Effect.gen(function* () {
+				const storage = yield* StorageService;
+				const summary = {
+					highlights: ["Council approves paving bid"],
+					prose: options.prose ?? "The council approved the paving bid.",
+					model: "m",
+					publication: PUBLISHED,
+				};
+				const { id } = yield* storage.storeMeeting({
+					bodySlug: BODY.slug,
+					date: "2025-05-27",
+					meetingType: "regular",
+					documents: [
+						{
+							sourceUrl: "https://example.com/minutes.pdf",
+							rawText: MINUTES,
+							documentType: "minutes",
+							extractionMethod: "text-layer",
+						},
+					],
+					summary,
+				});
+				yield* storage.replaceMeetingSummary({
+					meetingId: id,
+					summary,
+					fiscalDecisions: rows.fiscalDecisions ?? [],
+					budgetDiscussions: rows.budgetDiscussions ?? [],
+					sourceDisagreements: rows.sourceDisagreements ?? [],
+					sourceKinds: ["documents"],
+					sourceFingerprint: "f",
+				});
+				return yield* auditSummaries({
+					bodySlug: BODY.slug,
+					checkId: options.checkId,
+				});
+			}).pipe(Effect.provide(StorageServiceLive(db))),
+		);
+		return findings.map(formatAuditLine);
+	}
+
+	it.each([
+		[
+			"ledger row 2, description",
+			{
+				fiscalDecisions: [
+					DECISION,
+					{ ...DECISION, description: "Ada Lovelace asked for it." },
+				],
+			},
+		],
+		[
+			"budget discussion 2, notes",
+			{
+				budgetDiscussions: [
+					{ topic: "Road salt" },
+					{ topic: "Drains", notes: "Ada Lovelace asked for it." },
+				],
+			},
+		],
+		[
+			"source disagreement 1, transcript's side",
+			{
+				sourceDisagreements: [
+					{
+						topic: "Drains",
+						documentsSay: "$5",
+						transcriptSays: "Ada Lovelace asked for it.",
+					},
+				],
+			},
+		],
+	])("with --check A5, says a resident is named in %s, without the name", async (place, rows) => {
+		expect(await auditRows(rows, { checkId: "A5" })).toEqual([
+			`2025-05-27  A5     ${place}: a resident at public comment is named: "[name] asked for it."`,
+		]);
+	});
+
+	it("reports nothing when the rows name no one", async () => {
+		expect(
+			await auditRows({
+				fiscalDecisions: [DECISION],
+				budgetDiscussions: [
+					{ topic: "Drains", notes: "A resident asked for it." },
+				],
+				sourceDisagreements: [
+					{ topic: "Drains", documentsSay: "$5", transcriptSays: "$6" },
+				],
+			}),
+		).toEqual([]);
+	});
+
+	it("leaves the rows out when another check is asked for, and withholds that check's quote", async () => {
+		expect(
+			await auditRows(
+				{ budgetDiscussions: [{ topic: "Ada Lovelace's drain" }] },
+				{ prose: "The council heard about the Lovelace", checkId: "TRUNC" },
+			),
+		).toEqual(["2025-05-27  TRUNC  quote withheld, A5 also fails"]);
 	});
 });
 

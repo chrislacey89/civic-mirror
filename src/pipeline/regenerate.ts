@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { newPublication } from "#/pipeline/checks/prePublish.ts";
+import type { RowNote } from "#/pipeline/checks/rowNames.ts";
 import type { GateId, PrePublishOutcome } from "#/pipeline/checks/types.ts";
 import type { DatabaseError, LlmError } from "#/pipeline/errors.ts";
 import { officialsFor } from "#/pipeline/officials/index.ts";
@@ -97,14 +98,25 @@ function regenerateMeetingSummary(input: {
 			sourceDisagreements: summary.sourceDisagreements,
 		});
 
-		return { regenerated: true, newlyHeld, prePublish: summary.prePublish };
+		return {
+			regenerated: true,
+			newlyHeld,
+			prePublish: summary.prePublish,
+			rowNotes: summary.rowNotes,
+		};
 	});
 }
 
 /** Whether a meeting's summary was rebuilt, and what the check made of it. */
 type Regeneration =
 	| { regenerated: false }
-	| { regenerated: true; newlyHeld: boolean; prePublish: PrePublishOutcome };
+	| {
+			regenerated: true;
+			newlyHeld: boolean;
+			prePublish: PrePublishOutcome;
+			/** The names found in the rebuilt rows. */
+			rowNotes: readonly RowNote[];
+	  };
 
 /** What became of one meeting in a `regenerateBodySummaries` run. */
 type RegenerationOutcome = {
@@ -115,6 +127,8 @@ type RegenerationOutcome = {
 	message?: string;
 	/** The gates a rebuilt summary failed, when it was stored held. */
 	heldGates?: readonly GateId[];
+	/** The names found in the rebuilt rows, when there were any. */
+	rowNotes?: readonly RowNote[];
 };
 
 /**
@@ -159,6 +173,9 @@ function regenerateBodySummaries(input: {
 								outcome: "regenerated" as const,
 								...(regeneration.prePublish.kind === "held"
 									? { heldGates: regeneration.prePublish.gateFails }
+									: {}),
+								...(regeneration.rowNotes.length > 0
+									? { rowNotes: regeneration.rowNotes }
 									: {}),
 							}
 						: { outcome: "skipped" as const },

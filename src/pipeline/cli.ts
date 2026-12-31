@@ -10,6 +10,7 @@ loadDotenv({ path: [".env.local", ".env"] });
 
 import { resolveDatabaseUrl } from "#/db/database-url.ts";
 import { auditSummaries, formatAuditLine } from "#/pipeline/audit.ts";
+import { describeRowNote } from "#/pipeline/checks/rowNames.ts";
 import { CHECK_IDS, type CheckId } from "#/pipeline/checks/types.ts";
 import {
 	alertsAreEmailed,
@@ -615,6 +616,9 @@ const documentDetachCommand = Command.make(
 				yield* Console.log(
 					`[document:detach] done: outcome=${result.outcome} regenerated=${result.regenerated}`,
 				);
+				for (const note of result.rowNotes ?? []) {
+					yield* Console.log(`  ${describeRowNote(note)}`);
+				}
 			}).pipe(Effect.provide(layers));
 		}),
 );
@@ -708,6 +712,9 @@ const summariesRegenerateCommand = Command.make(
 				yield* Console.log(
 					`${outcome.date}  ${outcome.outcome}${outcome.message ? `: ${outcome.message}` : ""}${outcome.heldGates ? ` (held: ${outcome.heldGates.join(", ")})` : ""}`,
 				);
+				for (const note of outcome.rowNotes ?? []) {
+					yield* Console.log(`  ${describeRowNote(note)}`);
+				}
 			}
 			const failed = outcomes.filter((o) => o.outcome === "failed").length;
 			const skipped = outcomes.filter((o) => o.outcome === "skipped").length;
@@ -871,7 +878,8 @@ const summariesRecheckCommand = Command.make(
 
 // ---------------------------------------------------------------------------
 // `summaries:audit` subcommand — runs the registered code checks over every
-// stored summary and prints each verdict that is not a pass. Read-only, so a
+// stored summary, and A5 over the rows beside it, and prints each verdict that
+// is not a pass and which row it is in. Read-only, so a
 // check can be measured against the published summaries before it enforces.
 // ---------------------------------------------------------------------------
 
