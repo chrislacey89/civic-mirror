@@ -253,7 +253,7 @@ describe("gateEvidence", () => {
 		expect(outcome).toMatchObject({ kind: "held", gateFails: ["A5"] });
 		const evidence = gateEvidence(outcome);
 		expect(evidence[0]).toBe(
-			'A5: unchecked (a name is on no officials list and has no role in the documents: "[name] asked about flooding on Elm Street." (name at 0))',
+			'A5: unchecked (a name is on no officials list and code cannot tell who it is: "[name] asked about flooding on Elm Street." (name at 0))',
 		);
 		expect(evidence.join("\n")).not.toContain("Bo Reed");
 	});

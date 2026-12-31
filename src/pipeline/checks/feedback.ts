@@ -76,9 +76,8 @@ const FINDINGS: readonly { says: RegExp; finding: string; whole?: true }[] = [
 		whole: true,
 	},
 	{
-		says: /^a name is on no officials list and has no role in the documents: "/,
-		finding:
-			"names a person who is on no officials list and has no role in the documents",
+		says: /^a name is on no officials list and code cannot tell who it is: "/,
+		finding: "names a person who is on no officials list and may be a resident",
 		whole: true,
 	},
 	{ says: /" is in no source: "/, finding: "is in no document or transcript" },

@@ -214,7 +214,7 @@ describe("prePublish with a judge", () => {
 					A5: {
 						outcome: "unchecked",
 						reason:
-							"a name is on no officials list and has no role in the documents",
+							"a name is on no officials list and code cannot tell who it is",
 					},
 				}),
 			},
