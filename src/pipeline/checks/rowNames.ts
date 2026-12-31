@@ -1,6 +1,11 @@
 import type { SummarizationOutput } from "#/pipeline/services/SummarizationService.ts";
 import type { SourceDisagreement } from "#/pipeline/sources.ts";
-import { extractNames, namedIn, onOfficialsList } from "./names.ts";
+import {
+	extractNamesWithParticles,
+	namedIn,
+	onOfficialsList,
+	PARTICLES,
+} from "./names.ts";
 import { type RedactedEvidence, redactedEvidence } from "./prePublish.ts";
 import {
 	blankNames,
@@ -497,7 +502,7 @@ function peopleIn(text: string, { commenters }: RowContext): string[] {
 			name.includes(" ") &&
 			(writtenIn(name, text) || writtenIn(name.toUpperCase(), text)),
 	);
-	const others = extractNames(text).filter(
+	const others = extractNamesWithParticles(text).filter(
 		(run) => !known.some((name) => writtenIn(name, run)),
 	);
 	return [...known, ...others];
@@ -557,7 +562,9 @@ function replaceResidents(text: string, { residents, others }: People): string {
 function namesPartOf(text: string, { residents, others }: People): boolean {
 	const parts = residents
 		.flatMap((name) => name.split(/[ -]/))
-		.filter((word) => word.replace(/\.$/, "").length > 1)
+		.filter(
+			(word) => word.replace(/\.$/, "").length > 1 && !PARTICLES.has(word),
+		)
 		.flatMap((word) => [word, word.toUpperCase()]);
 	if (parts.length === 0) return false;
 	const rest = others.reduce(

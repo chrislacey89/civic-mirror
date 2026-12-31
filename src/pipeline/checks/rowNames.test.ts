@@ -742,3 +742,47 @@ describe("namesInRows", () => {
 		]);
 	});
 });
+
+describe("withoutResidentNames on a surname with a lowercase particle", () => {
+	const spoke = (line: string) =>
+		contextOf([
+			{
+				kind: "documents",
+				text: ["Privilege of the Floor", line, "Supervisor Comments"].join(
+					"\n",
+				),
+			},
+		]);
+
+	it.each([
+		"Ada van Buren asked about flooding.",
+		"Ada van Buren spoke about flooding.",
+		"ADA VAN BUREN spoke about flooding.",
+	])("replaces the whole name when the minutes write %s", (line) => {
+		const { rows } = withoutResidentNames(
+			rowsOf({
+				ledger: [
+					ledgerRow({
+						title: "Refund to Ada van Buren",
+						description: "Ada van Buren asked.",
+					}),
+				],
+			}),
+			spoke(line),
+		);
+
+		expect(rows.ledger[0]?.title).toBe("Refund to a resident");
+		expect(rows.ledger[0]?.description).toBe("A resident asked.");
+	});
+
+	it("leaves the particle's word alone where the row writes it as a word", () => {
+		const { rows } = withoutResidentNames(
+			rowsOf({
+				ledger: [ledgerRow({ description: "A van for Ada van Buren." })],
+			}),
+			spoke("Ada van Buren spoke about flooding."),
+		);
+
+		expect(rows.ledger[0]?.description).toBe("A van for a resident.");
+	});
+});
