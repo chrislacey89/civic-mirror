@@ -6,6 +6,7 @@ import {
 	LEDGER_FIGURE_RULE,
 	rollCallTally,
 } from "./figures.ts";
+import { spelledValues } from "./spelledNumbers.ts";
 import type { CheckContext, WriteUp } from "./types.ts";
 
 function contextOf(
@@ -290,6 +291,560 @@ describe("figuresCheck", () => {
 					documents("Plans for buildings."),
 				),
 			).toEqual({ outcome: "pass" });
+		});
+
+		it.each([
+			"The constructor asked for more time.",
+			"A constructor million.",
+		])("If a source writes a word that spells no number, then it is skipped: %j", (text) => {
+			expect(a1("It cost $5.", documents(`${text} Five dollars.`))).toEqual({
+				outcome: "pass",
+			});
+			expect(a1("It cost $5.", documents(text))).toMatchObject({
+				outcome: "fail",
+			});
+		});
+
+		describe("numbers the record spells out", () => {
+			it.each([
+				["a grant of twenty-one thousand dollars", "$21,000", "$1,000"],
+				["a grant of twenty one thousand dollars", "$21,000", "$1,000"],
+				["a grant of twenty-\none thousand dollars", "$21,000", "$1,000"],
+				["Twenty-One Thousand Dollars", "$21,000", "$1,000"],
+				["thirty-five hundred dollars", "$3,500", "$5"],
+				["two-hundred thousand dollars", "$200,000", "$2"],
+				["a hundred thousand dollars", "$100,000", "$100"],
+				["two hundred and five dollars", "$205", "$5"],
+				["one hundred twenty-five thousand dollars", "$125,000", "$5,000"],
+				[
+					"two million five hundred thousand dollars",
+					"$2,500,000",
+					"$2 million",
+				],
+				["two thousand, five hundred dollars", "$2,500", "$2,000"],
+				["ninety-nine dollars", "$99", "$9"],
+			])("reads the whole of %j", (text, whole, part) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["half a million dollars", "$1 million"],
+				["a quarter of a million dollars", "$1 million"],
+				["two point five million dollars", "$5 million"],
+				["two point five million dollars", "$2"],
+				["two and a half million dollars", "$2"],
+				["Half-a-million dollars", "$1 million"],
+				["a quarter-of-a-million dollars", "$1 million"],
+				["three-quarters of a million dollars", "$3"],
+				["three-quarters of a million dollars", "$1 million"],
+				["three fourths of a million dollars", "$1 million"],
+				["a tenth of a million dollars", "$1 million"],
+				["an eighth of a million dollars", "$1 million"],
+				["one third of a million dollars", "$1 million"],
+				["two thirds majority", "$2"],
+				["one point two five million dollars", "$5 million"],
+				["one point twenty-five million dollars", "$5 million"],
+				["one point oh five million dollars", "$5 million"],
+				["two hundred fifty point five million dollars", "$200"],
+				["thirty-two and a half thousand dollars", "$30"],
+				["two-and-a-half million dollars", "$2"],
+				["two and one-half million dollars", "$2"],
+				["two and one-half million dollars", "$1"],
+				["a million and a quarter dollars", "$1 million"],
+				["a million and an eighth dollars", "$1 million"],
+				["two fifths of a million dollars", "$1 million"],
+				["two sixths of a million dollars", "$1 million"],
+				["two sevenths of a million dollars", "$1 million"],
+				["two ninths of a million dollars", "$1 million"],
+				["two elevenths of a million dollars", "$1 million"],
+				["two twelfths of a million dollars", "$1 million"],
+				["two sixteenths of a million dollars", "$1 million"],
+				["two twentieths of a million dollars", "$1 million"],
+				["two hundredths of a million dollars", "$1 million"],
+				["two thousandths of a million dollars", "$1 million"],
+			])("reads no part of a fraction as the figure: %j", (text, part) => {
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["the third five year plan", "$5"],
+				["a quarter after the first, five members left", "$5"],
+				["one of twenty-one thousand dollars", "$21,000"],
+			])("reads a number beside no fraction: %j", (text, whole) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it.each([
+				["another hundred and fifty thousand dollars", "$50,000"],
+				["a couple hundred fifty thousand dollars", "$50,000"],
+				["a couple of hundred fifty thousand dollars", "$50,000"],
+				["several hundred and forty thousand dollars", "$40,000"],
+				["another million five hundred thousand dollars", "$500,000"],
+				["another hundred and five thousand dollars", "$5,000"],
+				["another hundred thousand, five hundred dollars", "$500"],
+				["another million, five hundred thousand dollars", "$500,000"],
+				["another thousand and twenty dollars", "$20"],
+				[
+					"another hundred and fifty thousand dollars, and another hundred and forty thousand dollars",
+					"$40,000",
+				],
+			])("reads no part of an amount with no leading number: %j", (text, part) => {
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["another hundred or fifty thousand dollars", "$50,000"],
+				["another hundred, or fifty thousand dollars", "$50,000"],
+				["another thousand or two members", "$2"],
+				["another hundred or five or six thousand dollars", "$6,000"],
+				["fifty or hundred thousand dollars", "$50"],
+				["twenty-five, or thousand dollar, fines", "$25"],
+			])('reads no part of an amount joined by "or" to a bare one: %j', (text, part) => {
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["five or six members", "$5"],
+				["five or six members", "$6"],
+				["a hundred or fifty thousand dollars", "$50,000"],
+			])('reads both sides of "or" between whole amounts: %j', (text, whole) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it.each([
+				["another hundred, and then five thousand dollars", "$5,000"],
+				["hundreds of residents and five thousand dollars", "$5,000"],
+				["a couple hundred. Five thousand dollars", "$5,000"],
+			])("reads the amount after a bare hundred: %j", (text, whole) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it.each([
+				["At this point five residents spoke", "5"],
+				["At this point five million dollars has been spent", "$5 million"],
+				["At that point two members left", "2"],
+				["At this point twenty-five thousand dollars", "$25,000"],
+				["They split it in half two members to a side", "2"],
+				["In half two members voted", "2"],
+				["At which point five residents spoke", "5"],
+				["At some point five residents spoke", "5"],
+				["At any point five residents may speak", "5"],
+			])("reads the number after an everyday phrase: %j", (text, whole) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it.each([
+				["point five million dollars", "$5 million"],
+				["in half a million dollar steps", "$1 million"],
+				["in half-a-million dollar steps", "$1 million"],
+				["paid in half million dollar steps", "$1 million"],
+				["At this point two point five million dollars", "$5 million"],
+				["At this point half a million dollars", "$1 million"],
+			])("still drops a fraction or a decimal said like one: %j", (text, part) => {
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["Five thousand and twenty dollars", "$5,020", "$5,000"],
+				["five thousand and two members", "5,002", "5,000"],
+				["ten thousand, ninety-nine dollars", "$10,099", "$10,000"],
+				["six thousand five dollars", "$6,005", "$6,000"],
+				["two million and fifty dollars", "$2,000,050", "$2 million"],
+			])("reads a small number after a scale as part of it: %j", (text, whole, part) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["five thousand two million dollars", "$2 million"],
+				["five thousand two million dollars", "$5,000"],
+				["one hundred five hundred dollars", "$500"],
+				["one hundred five hundred dollars", "$105"],
+				["one fifty thousand dollars", "$50,000"],
+			])("reads nothing from amounts run together: %j", (text, part) => {
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["between five thousand and ten thousand dollars", "$5,000"],
+				["between five thousand and ten thousand dollars", "$10,000"],
+				["five hundred and six hundred dollars", "$500"],
+				["five hundred and six hundred dollars", "$600"],
+				["the first twenty thousand dollars", "$20,000"],
+				["two to three million dollars", "$3 million"],
+			])("reads each of two amounts a word joins: %j", (text, whole) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it.each([
+				["two to three million dollars", "$2"],
+				["five or six hundred thousand dollars", "$5"],
+				["two hundred and three hundred thousand dollars", "$200"],
+				["fifty or sixty or hundred thousand dollars", "$50"],
+				["another hundred to fifty thousand dollars", "$50,000"],
+				["some point five million dollars", "$5 million"],
+				["any point two five million dollars", "$5 million"],
+				["three quarter million dollars", "$3"],
+				["the one hundred and 25th anniversary", "100"],
+				["the thirty-2nd annual fair", "30"],
+				["seventy\u2013two thousand dollars", "$2,000"],
+				["Ayes: twenty\n\nOne member spoke", "21"],
+			])("reads no amount the words leave unclear: %j", (text, part) => {
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it("reads a long run of number words in linear time", () => {
+				const started = performance.now();
+				spelledValues("one hundred ".repeat(20_000));
+				spelledValues("twenty or ".repeat(20_000));
+				spelledValues("a\n".repeat(50_000));
+				expect(performance.now() - started).toBeLessThan(2_000);
+			});
+
+			it.each([
+				["Thirty-first of July", "30"],
+				["thirty first of July", "30"],
+				["Forty-Second Street", "40"],
+				["twenty-first century plan", "20"],
+				["The thirty-second annual fair", "30"],
+				["The thirty-second annual fair", "32"],
+				["One hundred and twenty-fifth anniversary", "120"],
+				["One hundred and twenty-fifth anniversary", "100"],
+				["the hundred and first meeting", "100"],
+				["the one thousand and twelfth permit", "1,000"],
+				["the two hundredth anniversary", "2"],
+				["the five thousandth visitor", "5"],
+				["the twenty millionth rider", "20"],
+				["the twenty-third annual fair", "20"],
+				["the twenty-fourth annual fair", "20"],
+				["the twenty-sixth annual fair", "20"],
+				["the twenty-seventh annual fair", "20"],
+				["the twenty-eighth annual fair", "20"],
+				["the twenty-ninth annual fair", "20"],
+				["the one hundred and tenth meeting", "100"],
+				["the one hundred and eleventh meeting", "100"],
+				["the one hundred and thirteenth meeting", "100"],
+				["the one hundred and fourteenth meeting", "100"],
+				["the one hundred and fifteenth meeting", "100"],
+				["the one hundred and sixteenth meeting", "100"],
+				["the one hundred and seventeenth meeting", "100"],
+				["the one hundred and eighteenth meeting", "100"],
+				["the one hundred and nineteenth meeting", "100"],
+				["the one hundred and twentieth meeting", "100"],
+				["the one hundred and thirtieth meeting", "100"],
+				["the one hundred and fortieth meeting", "100"],
+				["the one hundred and fiftieth meeting", "100"],
+				["the one hundred and sixtieth meeting", "100"],
+				["the one hundred and seventieth meeting", "100"],
+				["the one hundred and eightieth meeting", "100"],
+				["the one hundred and ninetieth meeting", "100"],
+			])("reads no part of an ordinal as a count: %j", (text, part) => {
+				expect(a1(`It counted ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["two first responders", "2"],
+				["the first twenty members", "20"],
+				["On the thirty-first, five members left", "5"],
+				["thirty members, second reading", "30"],
+			])("reads a count beside an ordinal: %j", (text, whole) => {
+				expect(a1(`It counted ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it.each([
+				["32 residents attended.", "Welcome to the 32nd annual fair."],
+				["It cost $5.", "The 5th item was tabled."],
+				["It drew 1,000 riders.", "Crowning the 1,000TH rider."],
+				["Turnout was 41.", "The 41st session and the 2nd reading."],
+			])("grounds no count or amount from a digit ordinal: %j", (prose, text) => {
+				expect(a1(prose, documents(text))).toMatchObject({ outcome: "fail" });
+			});
+
+			it.each([
+				["The 32nd annual fair opened.", "Welcome to the 32nd annual fair."],
+				["The fair turned 32nd.", "The 32ND annual fair."],
+				["It was the 3rd reading.", "Third reading. Ordinance in 3rd reading."],
+				["32 residents attended the 32nd fair.", "32 residents, 32nd fair."],
+			])("grounds a digit ordinal or a count the source writes: %j", (prose, text) => {
+				expect(a1(prose, documents(text))).toEqual({ outcome: "pass" });
+			});
+
+			it("counts no figure grounded only by a digit ordinal", () => {
+				const ctx = contextOf([documents("The 32nd annual fair.")]);
+				expect(
+					groundedFigureCount(draftOf("32 residents attended."), ctx),
+				).toBe(0);
+				expect(groundedFigureCount(draftOf("The 32nd fair."), ctx)).toBe(1);
+			});
+
+			it.each([
+				["A million two dollars", "$1 million"],
+				["A million two dollars", "$1,000,002"],
+				["Two million five dollars", "$2 million"],
+				["a billion three dollars", "$1 billion"],
+			])("reads no figure from a clipped amount: %j", (text, part) => {
+				expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["two million five hundred dollars", "$2,000,500"],
+				["two thousand and five hundred dollars", "$2,500"],
+				["a million two hundred thousand dollars", "$1,200,000"],
+			])("keeps a later hundred or scale: %j", (text, whole) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it.each([
+				["zero", "$0"],
+				["one", "$1"],
+				["two", "$2"],
+				["three", "$3"],
+				["four", "$4"],
+				["five", "$5"],
+				["six", "$6"],
+				["seven", "$7"],
+				["eight", "$8"],
+				["nine", "$9"],
+				["ten", "$10"],
+				["eleven", "$11"],
+				["twelve", "$12"],
+				["thirteen", "$13"],
+				["fourteen", "$14"],
+				["fifteen", "$15"],
+				["sixteen", "$16"],
+				["seventeen", "$17"],
+				["eighteen", "$18"],
+				["nineteen", "$19"],
+				["twenty", "$20"],
+				["thirty", "$30"],
+				["forty", "$40"],
+				["fifty", "$50"],
+				["sixty", "$60"],
+				["seventy", "$70"],
+				["eighty", "$80"],
+				["ninety", "$90"],
+				["a hundred", "$100"],
+				["a thousand", "$1,000"],
+				["a million", "$1 million"],
+				["a billion", "$1 billion"],
+			])("reads the number word %j", (words, figure) => {
+				expect(a1(`It cost ${figure}.`, documents(`${words} dollars`))).toEqual(
+					{ outcome: "pass" },
+				);
+			});
+
+			it.each([
+				["two billion five hundred million dollars", "$2,500,000,000"],
+				["two million, five hundred thousand dollars", "$2,500,000"],
+				["twenty\u2010one thousand dollars", "$21,000"],
+				["twenty\u2011one thousand dollars", "$21,000"],
+				["twenty  one   thousand dollars", "$21,000"],
+			])("reads the amount written as %j", (text, whole) => {
+				expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it.each([
+				["someone spoke", "$1"],
+				["they often met", "$10"],
+			])("reads no such figure in %j", (text, figure) => {
+				expect(a1(`It cost ${figure}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["it's one fifty a month", "$50"],
+				["six fifty dollars", "$50"],
+				["we met at six thirty", "30 residents"],
+				["six fifteen dollars", "$15"],
+				["six ten dollars", "$10"],
+				["one oh five dollars", "$5"],
+				["one oh five thousand dollars", "$5,000"],
+				["one, oh, five thousand dollars", "$5,000"],
+				["one hundred, fifty thousand dollars", "$50,000"],
+				["one hundred and and fifty thousand dollars", "$50,000"],
+				["one hundred and, fifty thousand dollars", "$50,000"],
+				["a hundred, two million dollars", "$2 million"],
+			])("reads no part of numbers it cannot tell apart: %j", (text, part) => {
+				expect(a1(`It counted ${part}.`, documents(text))).toMatchObject({
+					outcome: "fail",
+				});
+			});
+
+			it.each([
+				["oh five members left", "5 members"],
+				["five or fifteen members", "15 members"],
+				["six, thirty residents in all", "30 residents"],
+				["one hundred, fifty dollars", "$50"],
+				["two hundred, five members", "5 members"],
+				["one hundred and two thousand dollars", "$102,000"],
+				["two to three hundred thousand dollars", "$300,000"],
+				["one hundred thousand, five thousand dollars", "$5,000"],
+			])("reads numbers kept apart or joined in %j", (text, whole) => {
+				expect(a1(`It counted ${whole}.`, documents(text))).toEqual({
+					outcome: "pass",
+				});
+			});
+
+			it("does not add up numbers said one after another", () => {
+				const rollCall = transcript("one two three four five six one");
+				expect(a1("The council heard from 3 residents.", rollCall)).toEqual({
+					outcome: "pass",
+				});
+				expect(a1("It cost $6.", rollCall)).toEqual({ outcome: "pass" });
+				expect(a1("It cost $22.", rollCall)).toMatchObject({ outcome: "fail" });
+				expect(a1("It cost $123.", rollCall)).toMatchObject({
+					outcome: "fail",
+				});
+			});
+		});
+
+		it.each([
+			["half of $5 million", "$5 million"],
+			["Half of the $5 million", "$5 million"],
+			["half a $5 million bond", "$5 million"],
+			["half-of-$5,000", "$5,000"],
+			["a quarter of $5 million", "$5 million"],
+			["one third of $9,000", "$9,000"],
+			["two-thirds of the $9,000", "$9,000"],
+			["a tenth of $5,000", "$5,000"],
+			["$2 and a half million", "$2"],
+			["$2-and-a-half million", "$2"],
+			["$2 and one half million", "$2"],
+			["$2 and a quarter million", "$2"],
+			["$2 and three quarters million", "$2"],
+			["$5 million and a half", "$5 million"],
+		])("grounds nothing in a digit figure within a fraction: %j", (text, part) => {
+			expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+				outcome: "fail",
+			});
+		});
+
+		it.each([
+			["a grant of $2.5 million", "$2.5 million"],
+			["a grant of $5 million", "$5 million"],
+			["in the second half, $5 million", "$5 million"],
+			["the third $5,000 payment", "$5,000"],
+			["$5,000 and a new truck", "$5,000"],
+			["half of the fee, or $5,000", "$5,000"],
+		])("grounds a digit figure beside no fraction: %j", (text, whole) => {
+			expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+				outcome: "pass",
+			});
+		});
+
+		it.each([
+			"half of the five million dollars",
+			"A third of the five million dollars",
+			"half the five million dollars",
+			"two-thirds of the five million dollars",
+			...[
+				"about",
+				"almost",
+				"approximately",
+				"around",
+				"nearly",
+				"roughly",
+				"that",
+				"this",
+				"its",
+				"our",
+				"their",
+			].flatMap((word) => [
+				`half of ${word} $5 million`,
+				`half of ${word} five million dollars`,
+			]),
+			"a quarter of roughly the $5 million",
+			"a quarter of about a five million dollar bond",
+		])("grounds no amount a fraction takes part of: %j", (text) => {
+			expect(a1("It cost $5 million.", documents(text))).toMatchObject({
+				outcome: "fail",
+			});
+		});
+
+		it.each([
+			"the third five million dollar payment",
+			"in the second half we spent five million dollars",
+			"half of the fee, or five million dollars",
+			"half of the fee was five million dollars",
+			"an hour and a half about five million dollars",
+		])("grounds a spelled amount no fraction takes part of: %j", (text) => {
+			expect(a1("It cost $5 million.", documents(text))).toEqual({
+				outcome: "pass",
+			});
+		});
+
+		it.each([
+			["5 hundred thousand dollars", "$5"],
+			["$3 hundred thousand", "$3"],
+			["$3 hundred thousand", "$3,000"],
+			["$1.5 hundred thousand", "$1"],
+			["$4 hundred", "$4"],
+		])("grounds no digits read alone before hundred: %j", (text, part) => {
+			expect(a1(`It cost ${part}.`, documents(text))).toMatchObject({
+				outcome: "fail",
+			});
+		});
+
+		it.each([
+			["5 hundred thousand dollars", "$500,000"],
+			["$3 hundred thousand", "$3 hundred thousand"],
+			["$1.5 hundred thousand", "$150,000"],
+			["$4 hundred", "$400"],
+			["a fee of $5", "$5"],
+			["5 thousand dollars", "$5,000"],
+			["a grant of $5 million", "$5 million"],
+		])("reads digits before hundred with it: %j", (text, whole) => {
+			expect(a1(`It cost ${whole}.`, documents(text))).toEqual({
+				outcome: "pass",
+			});
+		});
+
+		it("checks a draft figure that follows a fraction word (A1)", () => {
+			expect(
+				a1("It cost half of $7,000.", documents("a grant of $5,000")),
+			).toMatchObject({ outcome: "fail" });
 		});
 
 		it("does not look for a date in words in the record", () => {
@@ -654,5 +1209,62 @@ describe("LEDGER_FIGURE_RULE, the sentence the writer is given for A1", () => {
 				"Purchase of road salt for $12,000.",
 			),
 		).toBe("pass");
+	});
+});
+
+describe("A1, a scale word after digits, however it is set", () => {
+	const a1 = (prose: string, source: string) =>
+		figuresCheck.run(draftOf(prose), contextOf([documents(source)])).A1;
+
+	it.each([
+		["5 Hundred thousand dollars", "$500,000", "$5"],
+		["5 Hundred Thousand dollars", "$500,000", "$500"],
+		["$5 Million", "$5,000,000", "$5"],
+		["$5-million", "$5,000,000", "$5"],
+		["5  hundred thousand dollars", "$500,000", "$5"],
+		["$5\nMILLION", "$5,000,000", "$5"],
+		["$1.2-million", "$1,200,000", "$1"],
+		["$1.2  Million", "$1,200,000", "$1"],
+	])("reads the whole of %j", (text, whole, part) => {
+		expect(a1(`It cost ${whole}.`, text)).toEqual({ outcome: "pass" });
+		expect(a1(`It cost ${part}.`, text)).toMatchObject({ outcome: "fail" });
+	});
+
+	it("does not join a number to a word in the next paragraph", () => {
+		expect(a1("The plan has 5 lots.", "Lots: 5\n\nThousand Oaks")).toEqual({
+			outcome: "pass",
+		});
+	});
+});
+
+describe("A1, filler and slang inside an amount", () => {
+	const a1 = (prose: string, source: string) =>
+		figuresCheck.run(draftOf(prose), contextOf([documents(source)])).A1;
+
+	it.each([
+		["Two hundred uh fifty thousand dollars", "$200"],
+		["Two hundred uh fifty thousand dollars", "$50,000"],
+		["Two hundred, um, fifty thousand dollars", "$50,000"],
+		["Two million plus five hundred thousand dollars", "$2,000,000"],
+		["Fifty some thousand dollars", "$50"],
+		["fifty, some thousand dollars", "$50"],
+		["fifty or so thousand dollars", "$50"],
+		["fifty grand for the roof", "$50"],
+		["fifty, uh grand for the roof", "$50"],
+		["thirty-odd thousand dollars", "$30"],
+		["fifty-some dollars", "$50"],
+	])("gives no part of %j", (text, part) => {
+		expect(a1(`It cost ${part}.`, text)).toMatchObject({ outcome: "fail" });
+	});
+
+	it.each([
+		["Some five residents spoke.", "5 residents spoke."],
+		["so five members left", "5 members left."],
+		["two million dollars, so five members voted yes", "It cost $2,000,000."],
+		["two million dollars, some of it from grants", "It cost $2,000,000."],
+		["on the first, um, five items", "The council took 5 items."],
+		["Five thousand dollars plus fees", "It cost $5,000."],
+	])("still reads %j", (text, prose) => {
+		expect(a1(prose, text)).toEqual({ outcome: "pass" });
 	});
 });
