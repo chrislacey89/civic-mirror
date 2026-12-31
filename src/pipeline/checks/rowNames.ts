@@ -439,7 +439,9 @@ function peopleIn(text: string, { commenters }: RowContext): string[] {
 			String.raw`(?<![\p{L}\d])${namePattern(name)}(?![\p{L}\d])`,
 			"u",
 		).test(within);
-	const known = commenters.filter((name) => writtenIn(name, text));
+	const known = commenters.filter(
+		(name) => writtenIn(name, text) || writtenIn(name.toUpperCase(), text),
+	);
 	const others = extractNames(text).filter(
 		(run) => !known.some((name) => writtenIn(name, run)),
 	);

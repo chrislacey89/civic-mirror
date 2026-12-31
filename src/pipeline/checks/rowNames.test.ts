@@ -148,6 +148,11 @@ describe("withoutResidentNames on how a resident is written", () => {
 		expect(notes).toEqual(["ledger row 1, title: replaced"]);
 	});
 
+	it("finds a resident written only in capitals", () => {
+		const { rows } = cleaned(discussion("Drains", "Raised by ADA LOVELACE."));
+		expect(rows.budgetDiscussions[0]?.notes).toBe("Raised by a resident.");
+	});
+
 	it("replaces a resident the minutes write with a middle initial", () => {
 		const { rows } = cleaned(
 			discussion("Drains", "Ada Lovelace and Ada B. Lovelace asked."),
@@ -278,6 +283,24 @@ describe("withoutResidentNames when part of a resident's name is left", () => {
 		expect(notes).toEqual([
 			"source disagreement 1, documents' side: row-left-out",
 		]);
+	});
+});
+
+describe("withoutResidentNames on an unidentified name with a resident's surname", () => {
+	it("treats the surname as part of the resident's name", () => {
+		const { rows } = cleaned(
+			{
+				ledger: [
+					ledgerRow({
+						description: "Ada Lovelace asked for Adah Lovelace's refund.",
+					}),
+				],
+			},
+			WITH_AGENDA,
+		);
+		expect(rows.ledger[0]?.description).toBe(
+			"The description was left out because it named a resident.",
+		);
 	});
 });
 

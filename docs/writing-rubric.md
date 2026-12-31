@@ -87,6 +87,24 @@ their text for scoring.
   is expected, not a defect (writing prompt rule 10). *Test: every proper
   name belongs to someone with a role in the item, and is spelled as DOCUMENTS
   or the officials list spells it.* (Process Watch prompt, "Naming people"; decided 2026-10-09)
+
+  The rows beside the summary follow the same rule: ledger rows, budget
+  discussions and source disagreements. A name in one never holds the page,
+  because a held page still shows its rows. Code cleans them before the summary
+  is written (`src/pipeline/checks/rowNames.ts`):
+
+  | Who the row names | Ledger row | Budget discussion | Source disagreement |
+  |---|---|---|---|
+  | Someone who spoke at public comment | "a resident" | "a resident" | "a resident" |
+  | Someone code cannot identify | published unchanged and listed for the owner | notes left out; the whole row if the topic names them | whole row left out |
+
+  A ledger row is a public vote, so it is never dropped and its amount never
+  changes. If part of a resident's name is still there after the replacement, a
+  ledger description becomes a neutral line and a title becomes the row's
+  category; the other rows are treated as naming someone code cannot identify.
+  A resident who is the ledger row's vendor stays named there, and is listed.
+  Each change and each listed name is sent as an alert with the name blanked,
+  and `summaries:audit --check A5` reads the stored rows.
 - **TRUNC. The prose ends at a sentence end.** Its last character is `.`,
   `!` or `?`, or a closing quotation mark after one. A write-up cut off
   mid-sentence is held, even when the model reported a normal finish. *Test:
@@ -379,6 +397,9 @@ Paragraphs: ____    Most sentences in one: ____
    public comment is a resident.
    Narrowed 2026-12-30: at public comment only the body's own officials and
    employees are named, so someone speaking for an organisation is given by role.
+   Extended 2026-12-30 to the ledger rows, budget discussions and source
+   disagreements: a resident's name there is replaced or left out, and never
+   holds the page. The table under A5 has the rule for each kind of row.
 2. **Rounding in prose (G1).** The rubric drops a trailing ".00" and keeps
    every other cent, so prose matches the ledger to the dollar and the headline
    is not "$29,425.00". The stricter alternative (copy every string exactly)
