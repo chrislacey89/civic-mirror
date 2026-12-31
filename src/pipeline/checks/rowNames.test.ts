@@ -473,6 +473,42 @@ describe("withoutResidentNames on a commenter who is the row's vendor", () => {
 	});
 });
 
+describe.each([
+	"",
+	"   ",
+])("withoutResidentNames on a ledger row whose vendor is %j", (vendor) => {
+	it("still catches the part of a commenter's name left after replacing", () => {
+		const row = ledgerRow({
+			description: "Ada Lovelace asked about the Lovelace drain.",
+			vendor,
+		});
+		const { rows, notes } = cleaned({ ledger: [row] });
+		expect(rows.ledger[0]?.description).toBe(
+			"The description was left out because it named a resident.",
+		);
+		expect(notes).toEqual(["ledger row 1, description: neutral-text"]);
+	});
+
+	it("still catches their surname written alone", () => {
+		const row = ledgerRow({ description: "The Lovelace drain.", vendor });
+		const { rows, notes } = cleaned({ ledger: [row] });
+		expect(rows.ledger).toEqual([row]);
+		expect(notes).toEqual(["ledger row 1, description: unidentified-kept"]);
+	});
+
+	it("only replaces the name where no part of it is left", () => {
+		const row = ledgerRow({
+			description: "Ada Lovelace asked about the drain.",
+			vendor,
+		});
+		const { rows, notes } = cleaned({ ledger: [row] });
+		expect(rows.ledger[0]?.description).toBe(
+			"A resident asked about the drain.",
+		);
+		expect(notes).toEqual(["ledger row 1, description: replaced"]);
+	});
+});
+
 describe("what a note prints", () => {
 	it("says the row, the field and what was done, and never a name", () => {
 		const { lines } = cleaned(

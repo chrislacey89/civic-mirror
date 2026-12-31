@@ -372,7 +372,7 @@ function readingsOf(
 function fieldReader({
 	at,
 	texts,
-	vendor,
+	vendor: writtenVendor,
 	ctx,
 }: {
 	at: Pick<RowField, "kind" | "number">;
@@ -380,6 +380,9 @@ function fieldReader({
 	vendor?: string | undefined;
 	ctx: RowContext;
 }): (field: string, text: string) => Reading {
+	// A blank vendor names nobody, and as a name to strip it would match between
+	// every character.
+	const vendor = writtenVendor?.trim() ? writtenVendor : undefined;
 	const standings = new Map(
 		texts
 			.flatMap((text) => (text === undefined ? [] : peopleIn(text, ctx)))
