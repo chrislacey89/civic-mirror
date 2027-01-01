@@ -1365,3 +1365,35 @@ describe("a commenter's surname that is also a word of a place or a group", () =
 		expect(topicsOf("Drain by Ada Park", ctx)).toEqual(["Drain by a resident"]);
 	});
 });
+
+describe("the printed lines for a commenter with a hyphenated surname", () => {
+	const ctx = contextOf([
+		{
+			kind: "documents",
+			text: MINUTES.replace(
+				"Supervisor Comments",
+				"Ada Smith-Jones asked about culverts.\nSupervisor Comments",
+			),
+		},
+	]);
+
+	it.each([
+		"Smith report",
+		"Jones report",
+		"SMITH report",
+	])("blanks half of the surname written alone in %j", (topic) => {
+		const { lines } = cleaned({ budgetDiscussions: [{ topic }] }, ctx);
+
+		expect(lines).toContain('"[name] report"');
+		expect(lines).not.toMatch(/smith|jones/i);
+	});
+
+	it("leaves a longer word that only starts with half of it", () => {
+		const { lines } = cleaned(
+			{ budgetDiscussions: [{ topic: "Smithson and Smith report" }] },
+			ctx,
+		);
+
+		expect(lines).toContain('"Smithson and [name] report"');
+	});
+});

@@ -5,6 +5,7 @@ import {
 	inMixedCase,
 	NOT_A_PERSON,
 	namedIn,
+	nameParts,
 	namesInPassage,
 	onOfficialsList,
 	PARTICLES,
@@ -192,13 +193,15 @@ function redacted(
 
 /**
  * `text` with every one of `names` replaced by "[name]". Whole names go first,
- * longest first, then each word of a full name on its own, so a surname alone
- * or a first name alone cannot be left behind. A name in capitals goes too.
+ * longest first, then each word of a full name and each half of a hyphenated
+ * one on its own, so a surname alone or a first name alone cannot be left
+ * behind. A name in capitals goes too.
  */
 export function blankNames(text: string, names: readonly string[]): string {
-	const words = names.flatMap((each) =>
-		each.includes(" ") ? each.split(" ").filter((w) => w.length > 1) : [],
-	);
+	const words = names.flatMap((each) => [
+		...(each.includes(" ") ? each.split(" ").filter((w) => w.length > 1) : []),
+		...nameParts(each),
+	]);
 	return [...new Set([...names, ...words])]
 		.sort((a, b) => b.length - a.length)
 		.flatMap((each) => [each, each.toUpperCase()])

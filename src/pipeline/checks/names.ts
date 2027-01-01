@@ -16,6 +16,18 @@ export const PARTICLES: ReadonlySet<string> = new Set(
 );
 
 /**
+ * The words of `name`, with a hyphenated one split, less initials and
+ * particles. Each may be written alone for the person.
+ */
+export function nameParts(name: string): string[] {
+	return name
+		.split(/[ -]/)
+		.filter(
+			(word) => word.replace(/\.$/, "").length > 1 && !PARTICLES.has(word),
+		);
+}
+
+/**
  * A run of capitalised words on one line and in one sentence. An honorific's
  * period and a middle initial do not end it: "Dr. Ada Clerk", "Ada B. Clerk".
  * A possessive does: in "Ada Clerk's Fire Department" the run is "Ada Clerk",

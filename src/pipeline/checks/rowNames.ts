@@ -4,7 +4,7 @@ import {
 	extractNamesWithParticles,
 	inMixedCase,
 	namedIn,
-	PARTICLES,
+	nameParts,
 	RECORD_WORDS,
 } from "./names.ts";
 import { type RedactedEvidence, redactedEvidence } from "./prePublish.ts";
@@ -621,10 +621,7 @@ function replaceResidents(text: string, { residents, others }: People): string {
 /** Whether `text` writes a word of a resident's name outside anyone else's. */
 function namesPartOf(text: string, { residents, others }: People): boolean {
 	const parts = residents
-		.flatMap((name) => name.split(/[ -]/))
-		.filter(
-			(word) => word.replace(/\.$/, "").length > 1 && !PARTICLES.has(word),
-		)
+		.flatMap(nameParts)
 		.flatMap((word) => [word, word.toUpperCase()]);
 	if (parts.length === 0) return false;
 	const rest = others.reduce(
