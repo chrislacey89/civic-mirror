@@ -1,5 +1,11 @@
 import type { Official } from "#/pipeline/officials/types.ts";
 import { failOrPass, passagesOf, sentencesOf } from "./figures.ts";
+import {
+	ATTRIBUTION,
+	namedIn,
+	opensWithSpeaking,
+	wordsOf,
+} from "./nameMatch.ts";
 import type { CheckContext, CodeCheck } from "./types.ts";
 
 /**
@@ -85,19 +91,10 @@ const WEEKDAYS: ReadonlySet<string> = new Set(
 const SUFFIXES: ReadonlySet<string> = new Set(["jr", "sr"]);
 
 /**
- * What follows a last name used alone in a sentence: the rubric's attribution
- * verbs and the ones the summaries use beside them. A capitalised word alone
- * may be anything, so it is read as a name only here or after a title.
+ * What follows a speaker's name as minutes write it, short of a verb: an
+ * address, a colon or a dash.
  */
-export const ATTRIBUTION =
-	/^ (?:(?:also|then|later|again) )?(?:acknowledged|added|advised|agreed|announced|asked|clarified|confirmed|discussed|encouraged|explained|expressed|informed|introduced|mentioned|moved|noted|offered|presented|proposed|questioned|recommended|reminded|reported|requested|said|seconded|stated|suggested|thanked|told|voted|warned)\b/;
-
-/**
- * What follows a speaker's name as minutes write it: an address, a colon or a
- * dash, or a verb of speaking.
- */
-const SPEAKER_MARK =
-	/^(?:[,:]| [-–—] | of \d| (?:also )?(?:spoke|addressed|inquired)\b)/;
+const SPEAKER_MARK = /^(?:[,:]| [-–—] | of \d)/;
 
 /**
  * Words that end a job title or rank.
@@ -205,7 +202,7 @@ function nameIn({
 	if (person.length === 0) return null;
 	if (isFullName(person)) {
 		const trimmed = person.join(" ");
-		const speaks = ATTRIBUTION.test(after) || SPEAKER_MARK.test(after);
+		const speaks = opensWithSpeaking(after) || SPEAKER_MARK.test(after);
 		return keepsSpeakerSurname && speaks && !onOfficialsList(trimmed, officials)
 			? rest.slice(rest.indexOf(person[0] ?? "")).join(" ")
 			: trimmed;
@@ -340,27 +337,7 @@ export function inMixedCase(text: string): string {
 }
 
 function endsName(word: string): boolean {
-	return (
-		word === "and" ||
-		ATTRIBUTION.test(` ${word}`) ||
-		SPEAKER_MARK.test(` ${word}`)
-	);
-}
-
-/** Lowercased words, with punctuation and single letters gone. */
-function wordsOf(text: string): string[] {
-	return text
-		.toLowerCase()
-		.replaceAll("’", "'")
-		.replace(/'s\b/g, "")
-		.split(/[^\p{L}\d'-]+/u)
-		.filter((word) => word.length > 1);
-}
-
-/** Whether `name`'s words stand next to each other in `text`, in order. */
-export function namedIn(name: string, text: string): boolean {
-	const phrase = wordsOf(name).join(" ");
-	return ` ${wordsOf(text).join(" ")} `.includes(` ${phrase} `);
+	return word === "and" || opensWithSpeaking(` ${word}`);
 }
 
 /**

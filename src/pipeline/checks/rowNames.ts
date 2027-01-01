@@ -1,9 +1,15 @@
 import type { SummarizationOutput } from "#/pipeline/services/SummarizationService.ts";
 import type { SourceDisagreement } from "#/pipeline/sources.ts";
 import {
+	matchesAny,
+	namedIn,
+	namePattern,
+	surnameOf,
+	wholeWords,
+} from "./nameMatch.ts";
+import {
 	extractNamesWithParticles,
 	inMixedCase,
-	namedIn,
 	nameParts,
 	RECORD_WORDS,
 } from "./names.ts";
@@ -405,8 +411,7 @@ function fieldReader({
 		(name) => standings.get(name) === "resident",
 	);
 	const vendors = residents.filter(
-		(name) =>
-			vendor !== undefined && (namedIn(name, vendor) || namedIn(vendor, name)),
+		(name) => vendor !== undefined && matchesAny(name, [vendor]),
 	);
 	const replaceable = residents.filter((name) => !vendors.includes(name));
 	// A first name paired with a resident's is part of a resident's name too.
@@ -502,10 +507,7 @@ function standingInRow(
 ): Standing {
 	const standing = standingOf(name, check);
 	if (standing !== "resident") return standing;
-	const speaks = commenters.some(
-		(speaker) => namedIn(name, speaker) || namedIn(speaker, name),
-	);
-	return speaks ? "resident" : "unresolved";
+	return matchesAny(name, commenters) ? "resident" : "unresolved";
 }
 
 /**
@@ -515,10 +517,7 @@ function standingInRow(
  */
 function peopleIn(text: string, ctx: RowContext): string[] {
 	const writtenIn = (name: string, within: string) =>
-		new RegExp(
-			String.raw`(?<![\p{L}\d])${namePattern(name)}(?![\p{L}\d])`,
-			"u",
-		).test(within);
+		wholeWords(namePattern(name), "u").test(within);
 	const known = ctx.commenters.filter(
 		(name) =>
 			name.includes(" ") &&
@@ -547,9 +546,7 @@ function namesInCapitals(
 	return extractNamesWithParticles(mixed, check.officials).filter(
 		(name) =>
 			!written.includes(name) &&
-			(commenters.some(
-				(speaker) => namedIn(name, speaker) || namedIn(speaker, name),
-			) ||
+			(matchesAny(name, commenters) ||
 				surnames.some((surname) => namedIn(surname, name))),
 	);
 }
@@ -631,14 +628,6 @@ function namesPartOf(text: string, { residents, others }: People): boolean {
 	return wholeWords(parts.map(namePattern).join("|"), "u").test(rest);
 }
 
-/** A pattern for `source` where no letter or digit runs on from either end. */
-function wholeWords(source: string, flags: string): RegExp {
-	return new RegExp(
-		String.raw`(?<![\p{L}\d])(?:${source})(?![\p{L}\d])`,
-		flags,
-	);
-}
-
 function sharesSurname(name: string, residents: readonly string[]): boolean {
 	const surname = surnameOf(name);
 	return residents.some((resident) => surnameOf(resident) === surname);
@@ -654,16 +643,4 @@ function readsAsFirstName(word: string, name: string): boolean {
 		!RECORD_WORDS.has(word.toLowerCase()) &&
 		extractNamesWithParticles(full).includes(full)
 	);
-}
-
-/** The last word of `name`. */
-function surnameOf(name: string): string {
-	return name.slice(name.lastIndexOf(" ") + 1);
-}
-
-/** A regular expression's source for `name`, whatever space parts its words. */
-function namePattern(name: string): string {
-	return name
-		.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-		.replace(/ /g, String.raw`\s+`);
 }

@@ -1,10 +1,17 @@
 import { failOrPass, passagesOf, sentencesOf } from "./figures.ts";
 import {
-	ATTRIBUTION,
+	escaped,
+	matchesAny,
+	namedIn,
+	namePattern,
+	opensWithSpeaking,
+	surnameOf,
+	wholeWords,
+} from "./nameMatch.ts";
+import {
 	extractNamesWithParticles,
 	inMixedCase,
 	NOT_A_PERSON,
-	namedIn,
 	nameParts,
 	namesInPassage,
 	onOfficialsList,
@@ -140,18 +147,6 @@ function headsSection(line: string): boolean {
 	);
 }
 
-function escaped(text: string): string {
-	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** `name` as whole words: "Reed" is not in "Reedsville" or "Headdy". */
-function wholeWords(name: string): RegExp {
-	return new RegExp(
-		String.raw`(?<![\p{L}\d])${escaped(name)}(?![\p{L}\d])`,
-		"gu",
-	);
-}
-
 /** Words a street's name ends with that are also surnames. */
 const STREET_WORDS: ReadonlySet<string> = new Set(
 	"avenue ave boulevard blvd circle court ct drive dr highway lane ln parkway pike place pl road rd street st trail way".split(
@@ -166,8 +161,7 @@ const STREET_WORDS: ReadonlySet<string> = new Set(
  * is written after neither.
  */
 function writtenAsPlace(name: string, text: string): boolean {
-	const last = name.split(" ").at(-1)?.toLowerCase() ?? "";
-	if (!STREET_WORDS.has(last)) return false;
+	if (!STREET_WORDS.has(surnameOf(name).toLowerCase())) return false;
 	const afterPlaceWord = new RegExp(
 		String.raw`\b(?:on|at|along|near|off|onto|of)\s+(?:\d+[\p{L}]?\s+)?${escaped(name)}(?![\p{L}\d])`,
 		"iu",
@@ -185,9 +179,9 @@ function redacted(
 	passage: string,
 	names: readonly string[],
 ): string {
-	const sentence =
-		sentencesOf(passage).find((s) => wholeWords(name).test(s)) ?? passage;
-	const at = sentence.search(wholeWords(name));
+	const written = wholeWords(escaped(name), "u");
+	const sentence = sentencesOf(passage).find((s) => written.test(s)) ?? passage;
+	const at = sentence.search(written);
 	return `"${blankNames(sentence, names)}" (name at ${at})`;
 }
 
@@ -206,7 +200,8 @@ export function blankNames(text: string, names: readonly string[]): string {
 		.sort((a, b) => b.length - a.length)
 		.flatMap((each) => [each, each.toUpperCase()])
 		.reduce(
-			(blanked, each) => blanked.replace(wholeWords(each), "[name]"),
+			(blanked, each) =>
+				blanked.replace(wholeWords(escaped(each), "gu"), "[name]"),
 			text,
 		);
 }
@@ -216,11 +211,9 @@ export function blankNames(text: string, names: readonly string[]): string {
  * honorific ("Mr. Lovelace" for "Ada Lovelace").
  */
 function surnameAfterHonorific(name: string, text: string): boolean {
-	const words = name.split(" ");
-	const surname = words.at(-1);
-	if (words.length < 2 || surname === undefined) return false;
+	if (!name.includes(" ")) return false;
 	return new RegExp(
-		String.raw`(?<![\p{L}])(?:mr|mrs|ms|dr)\.?\s+${escaped(surname)}(?![\p{L}\d])`,
+		String.raw`(?<![\p{L}])(?:mr|mrs|ms|dr)\.?\s+${escaped(surnameOf(name))}(?![\p{L}\d])`,
 		"iu",
 	).test(text.replace(/\s+/g, " "));
 }
@@ -319,7 +312,7 @@ export function firstNamesPairedIn({
 	officials: CheckContext["officials"];
 }): readonly string[] {
 	const paired = new RegExp(
-		String.raw`(?<!(?!Residents? )\p{Lu}[\p{L}'’-]* )(?<![\p{L}\d'’-])(?<first>\p{Lu}[\p{L}'’-]*\p{Ll})\s+(?:[Aa]nd|&)\s+${escaped(name).replace(/ /g, String.raw`\s+`)}(?![\p{L}\d])`,
+		String.raw`(?<!(?!Residents? )\p{Lu}[\p{L}'’-]* )(?<![\p{L}\d'’-])(?<first>\p{Lu}[\p{L}'’-]*\p{Ll})\s+(?:[Aa]nd|&)\s+${namePattern(name)}(?![\p{L}\d])`,
 		"gu",
 	);
 	return texts
@@ -350,9 +343,6 @@ const PLACE_BEFORE =
 /** What may part a speaker's name from the verb: an address, "who". */
 const BEFORE_VERB = /^(?:, \d+[^,]{0,40},)?(?:,? who)?/;
 
-/** Verbs of speaking that are not among the attribution verbs. */
-const SPEAKS = /^ (?:also )?(?:spoke|addressed|inquired)\b/;
-
 /**
  * Whether `section` writes `name` as someone speaking: opening an entry, or
  * right before a verb of speaking.
@@ -365,20 +355,13 @@ function writtenAsSpeaker(name: string, section: string): boolean {
 			.slice(match.index + match[0].length)
 			.replace(/\s+/g, " ")
 			.replace(BEFORE_VERB, "");
-		return (
-			(ATTRIBUTION.test(after) || SPEAKS.test(after)) &&
-			!PLACE_BEFORE.test(before)
-		);
+		return opensWithSpeaking(after) && !PLACE_BEFORE.test(before);
 	});
 }
 
 /** Each place `section` writes `name`, on one line or wrapped. */
 function placesOf(name: string, section: string): RegExpExecArray[] {
-	const written = new RegExp(
-		String.raw`(?<![\p{L}\d])${escaped(name).replace(/ /g, String.raw`\s+`)}(?![\p{L}\d])`,
-		"gu",
-	);
-	return [...section.matchAll(written)];
+	return [...section.matchAll(wholeWords(namePattern(name), "gu"))];
 }
 
 /** A number or a bullet that starts an item of a list. */
@@ -446,8 +429,7 @@ const NOT_SPEAKER_ENDINGS: ReadonlySet<string> = new Set([
  * under another.
  */
 function listedAsSpeaker(name: string, section: string): boolean {
-	const last = name.split(" ").at(-1)?.toLowerCase() ?? "";
-	if (NOT_SPEAKER_ENDINGS.has(last)) return false;
+	if (NOT_SPEAKER_ENDINGS.has(surnameOf(name).toLowerCase())) return false;
 	return placesOf(name, section).some((match) => {
 		const lines = section.slice(0, match.index).split("\n");
 		const lead = lines.pop() ?? "";
@@ -520,9 +502,8 @@ function namesOf(
 	const surnames = unsharedSurnames(commenters, ctx.officials);
 	const loneSurnames = surnamesThatStandAlone(commenters, ctx);
 	const mayBeSpeaker = (name: string) =>
-		speakers.some(
-			(speaker) => namedIn(name, speaker) || namedIn(speaker, name),
-		) || surnames.some((surname) => name.endsWith(` ${surname}`));
+		matchesAny(name, speakers) ||
+		surnames.some((surname) => name.endsWith(` ${surname}`));
 	return passagesOf(draft).flatMap((passage) => {
 		const written = namesInPassage(passage);
 		const mixed = inMixedCase(passage);
@@ -578,7 +559,7 @@ export function unsharedSurnames(
 	officials: CheckContext["officials"],
 ): string[] {
 	return commenters
-		.map((name) => name.slice(name.lastIndexOf(" ") + 1))
+		.map(surnameOf)
 		.filter((surname) => !onOfficialsList(surname, officials));
 }
 
@@ -646,16 +627,15 @@ function surnamesAloneIn(
 		.filter((name) => name.includes(" "))
 		.sort((a, b) => b.length - a.length)
 		.reduce(
-			(left, name) =>
-				left.replace(
-					new RegExp(escaped(name).replace(/ /g, String.raw`\s+`), "giu"),
-					" ",
-				),
+			(left, name) => left.replace(new RegExp(namePattern(name), "giu"), " "),
 			passage,
 		);
 	return [...new Set(surnames)]
 		.flatMap((surname) => [surname, surname.toUpperCase()])
-		.filter((form) => !names.includes(form) && wholeWords(form).test(rest));
+		.filter(
+			(form) =>
+				!names.includes(form) && wholeWords(escaped(form), "u").test(rest),
+		);
 }
 
 /**
