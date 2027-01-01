@@ -16,6 +16,7 @@ import {
 	namesInPassage,
 	onOfficialsList,
 	PARTICLES,
+	RECORD_WORDS,
 } from "./names.ts";
 import type { CheckContext, CodeCheck, WriteUp } from "./types.ts";
 
@@ -298,21 +299,48 @@ export function pairedFirstNames(
 	});
 }
 
+/** What the first names paired with a name are read from. */
+interface PairedRead {
+	readonly name: string;
+	readonly texts: readonly string[];
+	readonly officials: CheckContext["officials"];
+}
+
+/** Words a letter labels ("Exhibit B."), so the letter is no one's initial. */
+const LETTERED: ReadonlySet<string> = new Set(
+	"appendix area attachment block building class exhibit grade group lot option phase plan room route schedule section site suite tract type unit variance ward wing zone".split(
+		" ",
+	),
+);
+
+/**
+ * The first names a printed line blanks beside `name`: those paired with it,
+ * and one written with an initial ("Ada B. and Dan Lovelace").
+ */
+export function firstNamesToBlank(read: PairedRead): readonly string[] {
+	const initialled = firstNamesPairedIn({
+		...read,
+		initials: String.raw`(?:\s+\p{Lu}\.)+`,
+	}).filter(
+		(first) =>
+			!LETTERED.has(first.toLowerCase()) && readsAsFirstName(first, read.name),
+	);
+	return [...firstNamesPairedIn(read), ...initialled];
+}
+
 /**
  * The first names `texts` pair with `name`, less `officials`. A word after
- * another capitalised word is a surname, not a first name.
+ * another capitalised word is a surname, not a first name. `initials` is a
+ * pattern for what stands between the first name and the "and".
  */
-export function firstNamesPairedIn({
+function firstNamesPairedIn({
 	name,
 	texts,
 	officials,
-}: {
-	name: string;
-	texts: readonly string[];
-	officials: CheckContext["officials"];
-}): readonly string[] {
+	initials = "",
+}: PairedRead & { initials?: string }): readonly string[] {
 	const paired = new RegExp(
-		String.raw`(?<!(?!Residents? )\p{Lu}[\p{L}'’-]* )(?<![\p{L}\d'’-])(?<first>\p{Lu}[\p{L}'’-]*\p{Ll})\s+(?:[Aa]nd|&)\s+${namePattern(name)}(?![\p{L}\d])`,
+		String.raw`(?<!(?!Residents? )\p{Lu}[\p{L}'’-]* )(?<![\p{L}\d'’-])(?<first>\p{Lu}[\p{L}'’-]*\p{Ll})${initials}\s+(?:[Aa]nd|&)\s+${namePattern(name)}(?![\p{L}\d])`,
 		"gu",
 	);
 	return texts
@@ -321,8 +349,20 @@ export function firstNamesPairedIn({
 		.filter((first) => !onOfficialsList(first, officials));
 }
 
+/**
+ * Whether `word` can be a first name beside the surname of `name`: a title, a
+ * record word or a word such as "Town" cannot.
+ */
+export function readsAsFirstName(word: string, name: string): boolean {
+	const full = `${word} ${surnameOf(name)}`;
+	return (
+		!RECORD_WORDS.has(word.toLowerCase()) &&
+		extractNamesWithParticles(full).includes(full)
+	);
+}
+
 /** Each document's public-comment section, with its capitals in mixed case. */
-function commentSections({ input }: CheckContext): string[] {
+export function commentSections({ input }: CheckContext): string[] {
 	return input.sources
 		.filter((source) => source.kind === "documents")
 		.map(({ text }) => inMixedCase(publicCommentSection(text) ?? ""));
@@ -714,7 +754,7 @@ function namesToBlank(
 	return [
 		...names,
 		...names.flatMap((name) =>
-			firstNamesPairedIn({ name, texts, officials: ctx.officials }),
+			firstNamesToBlank({ name, texts, officials: ctx.officials }),
 		),
 	];
 }

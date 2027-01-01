@@ -1348,6 +1348,55 @@ describe("the printed lines for a couple one of whom public comment names", () =
 		expect(lines).not.toMatch(/cora/i);
 	});
 
+	it.each([
+		"Easement from Cora B. and Ada Lovelace.",
+		"Cora B. & Ada Lovelace asked.",
+		"CORA B. AND ADA LOVELACE: the easement.",
+		"Residents Cora B. J. and\nAda Lovelace asked.",
+	])("blanks a first name written with an initial in %j", (text) => {
+		const { lines } = cleaned(row(text));
+
+		expect(lines).toMatch(/\[name\] B\./);
+		expect(lines).not.toMatch(/cora/i);
+	});
+
+	it("blanks a first name only public comment writes with an initial", () => {
+		const minutes = MINUTES.replace(
+			"Supervisor Comments",
+			"Cora B. and Ada Lovelace spoke.\nSupervisor Comments",
+		);
+		const { lines } = cleaned(
+			row("Cora asked; easement from Ada Lovelace."),
+			contextOf([{ kind: "documents", text: minutes }]),
+		);
+
+		expect(lines).not.toContain("Cora");
+	});
+
+	it("publishes a first name with an initial as the row writes it", () => {
+		const { rows } = cleaned(row("Easement from Cora B. and Ada Lovelace."));
+
+		expect(rows.ledger[0]?.description).toBe(
+			"Easement from Cora B. and a resident.",
+		);
+	});
+
+	it.each([
+		"Exhibit",
+		"Lot",
+		"Option",
+		"Suite",
+		"Class",
+		"Parcel",
+		"Town",
+		"Karst Area",
+	])("keeps %s before a letter, which is no first name", (label) => {
+		const { lines } = cleaned(row(`Easement ${label} B. and Ada Lovelace.`));
+
+		expect(lines).toContain(`${label.split(" ")[0]}`);
+		expect(lines).toContain("B. and [name]");
+	});
+
 	it("blanks a first name paired with a name code cannot identify", () => {
 		const ctx = contextOf([
 			{

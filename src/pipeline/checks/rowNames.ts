@@ -7,19 +7,16 @@ import {
 	surnameOf,
 	wholeWords,
 } from "./nameMatch.ts";
-import {
-	extractNamesWithParticles,
-	inMixedCase,
-	nameParts,
-	RECORD_WORDS,
-} from "./names.ts";
+import { extractNamesWithParticles, inMixedCase, nameParts } from "./names.ts";
 import { type RedactedEvidence, redactedEvidence } from "./prePublish.ts";
 import {
 	blankNames,
-	firstNamesPairedIn,
+	commentSections,
+	firstNamesToBlank,
 	namesInCapitalsToBlank,
 	pairedFirstNames,
 	publicCommenters,
+	readsAsFirstName,
 	STREET_WORDS,
 	type Standing,
 	standingOf,
@@ -422,9 +419,10 @@ function fieldReader({
 	const toLeaveNone = [...replaceable, ...pairedWith(replaceable)];
 	// What is printed blanks more: every name in capitals, and the first names
 	// paired with anyone uncleared, by public comment or by the row itself.
-	const rowTexts = texts.flatMap((text) =>
-		text === undefined ? [] : [inMixedCase(text)],
-	);
+	const pairingTexts = [
+		...commentSections(ctx.check),
+		...texts.flatMap((text) => (text === undefined ? [] : [inMixedCase(text)])),
+	];
 	const inCapitals = texts.flatMap((text) =>
 		text === undefined ? [] : namesInCapitalsToBlank(text, ctx.check.officials),
 	);
@@ -434,9 +432,9 @@ function fieldReader({
 		...ctx.commenters,
 		...pairedWith(uncleared),
 		...[...uncleared, ...inCapitals].flatMap((name) =>
-			firstNamesPairedIn({
+			firstNamesToBlank({
 				name,
-				texts: rowTexts,
+				texts: pairingTexts,
 				officials: ctx.check.officials,
 			}).filter((first) => readsAsFirstName(first, name)),
 		),
@@ -650,16 +648,4 @@ function namesPartOf(text: string, { residents, others }: People): boolean {
 function sharesSurname(name: string, residents: readonly string[]): boolean {
 	const surname = surnameOf(name);
 	return residents.some((resident) => surnameOf(resident) === surname);
-}
-
-/**
- * Whether `word` can be a first name beside the surname of `name`: a title, a
- * record word or a word such as "Town" cannot.
- */
-function readsAsFirstName(word: string, name: string): boolean {
-	const full = `${word} ${surnameOf(name)}`;
-	return (
-		!RECORD_WORDS.has(word.toLowerCase()) &&
-		extractNamesWithParticles(full).includes(full)
-	);
 }
