@@ -20,6 +20,7 @@ import {
 	namesInCapitalsToBlank,
 	pairedFirstNames,
 	publicCommenters,
+	STREET_WORDS,
 	type Standing,
 	standingOf,
 	surnamesThatStandAlone,
@@ -582,11 +583,24 @@ interface People {
 const BEFORE_NAME = String.raw`(?:(?:an?|the)\s+)?(?:resident\s+)?(?:(?:mr|mrs|ms|dr|rev)\.?\s+)?(?<initials>(?:\p{L}\.\s*)*)`;
 const AFTER_NAME = String.raw`(?:,?\s+(?:jr|sr)\b\.?|\s+(?:ii|iii|iv)\b)?`;
 /**
- * Text up to the last abbreviation that is no one's initial: a lowercase one,
- * the time of day after a number, or a street's compass point.
+ * A street word as an address writes it. An abbreviation may take a full stop;
+ * "Dr." is left out, since before initials it reads as the honorific.
  */
-const UP_TO_ABBREVIATION =
-	/^.*(?:\p{Ll}\.|(?<=\d\s*)[AP]\.\s*M\.|(?<=\b(?:St|Street|Ave|Avenue|Rd|Road)\.?\s+)[NS]\.\s*[EW]\.)\s*/su;
+const STREET_END = String.raw`(?:(?:St|Street|Ave|Avenue|Rd|Road|Blvd|Ct|Ln|Pl)\.?|${[
+	...STREET_WORDS,
+]
+	.filter((word) => word !== "dr")
+	.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+	.join("|")})`;
+/**
+ * Text up to the last abbreviation that is no one's initial: a lowercase one,
+ * the time of day after a number, or a street's compass point. A comma may come
+ * before the compass point only where a house number opens the address.
+ */
+const UP_TO_ABBREVIATION = new RegExp(
+	String.raw`^.*(?:\p{Ll}\.|(?<=\d\s*)[AP]\.\s*M\.|(?<=\b${STREET_END}\s+|\d\p{L}?\s+(?:\p{Lu}\p{L}*\s+){1,3}${STREET_END},\s+)[NS]\.\s*[EW]\.)\s*`,
+	"su",
+);
 
 /**
  * `text` with each resident written as "a resident". Every name is matched in

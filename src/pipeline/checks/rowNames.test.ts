@@ -939,6 +939,34 @@ describe("withoutResidentNames on a resident written with initials", () => {
 		);
 	});
 
+	it.each([
+		"12 Elm Drive N.W.",
+		"12 Oak Lane N.W.",
+		"12 Oak Blvd. N.W.",
+		"Elm Parkway S.W.",
+		"12 Main Street, S.E.",
+		"12 Oak Lane, N.W.",
+	])("keeps the compass point of %s", (address) => {
+		expect(description(`${address} Ada Lovelace asked.`)).toBe(
+			`${address} A resident asked.`,
+		);
+	});
+
+	it.each([
+		["Dr. N.W. Lovelace asked.", "A resident asked."],
+		[
+			"Circuit Court. N. W. Lovelace asked.",
+			"Circuit Court. A resident asked.",
+		],
+		["Route 12, N.W. Lovelace asked.", "Route 12, a resident asked."],
+		[
+			"In Superior Court, N.W. Lovelace asked.",
+			"In Superior Court, a resident asked.",
+		],
+	])("replaces the initials in %s", (text, expected) => {
+		expect(description(text)).toBe(expected);
+	});
+
 	it("replaces the same letters where they are initials", () => {
 		expect(description("Easement from A. M. Lovelace and Ms. Lovelace.")).toBe(
 			"Easement from a resident and a resident.",

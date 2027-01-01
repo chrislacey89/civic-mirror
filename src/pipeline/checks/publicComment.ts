@@ -148,7 +148,7 @@ function headsSection(line: string): boolean {
 }
 
 /** Words a street's name ends with that are also surnames. */
-const STREET_WORDS: ReadonlySet<string> = new Set(
+export const STREET_WORDS: ReadonlySet<string> = new Set(
 	"avenue ave boulevard blvd circle court ct drive dr highway lane ln parkway pike place pl road rd street st trail way".split(
 		" ",
 	),
