@@ -1100,6 +1100,37 @@ describe("withoutResidentNames on a list of speakers", () => {
 	});
 
 	it.each([
+		"Hall",
+		"Church",
+		"Lane",
+		"Pond",
+		"Grove",
+		"Meadows",
+	])("replaces a later speaker with the surname %s, listed with an address", (surname) => {
+		const name = `Bo ${surname}`;
+		const { rows, notes } = cleaned(
+			{ ledger: [refundTo(name)] },
+			listOf("Ada Lovelace, 12 Elm Street", `${name}, 14 Oak Street`),
+		);
+		expect(rows.ledger).toEqual([refundTo("a resident")]);
+		expect(notes).toEqual(["ledger row 1, description: replaced"]);
+	});
+
+	it.each([
+		"Town Hall",
+		"Fire Hall",
+		"North Lane",
+		"Lantern Lane",
+	])("leaves %s unchanged, listed in public comment with no address", (name) => {
+		const row = refundTo(name);
+		const { rows } = cleaned(
+			{ ledger: [row] },
+			listOf("1. Ada Lovelace, 12 Elm Street", `2. ${name} - mowing`),
+		);
+		expect(rows.ledger).toEqual([row]);
+	});
+
+	it.each([
 		[
 			"Lantern Park",
 			"1. Ada Lovelace, 12 Elm Street",

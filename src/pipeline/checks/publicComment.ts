@@ -407,11 +407,11 @@ const ENTRY_LINE = new RegExp(
 /**
  * Words a place, a business or a topic ends with in a list ("Lantern Park",
  * "Hopper Plumbing", "Speed Bumps"). A speaker with such a surname is left as a
- * name code cannot tell.
+ * name code cannot tell. Common surnames such as Hall and Lane are not here.
  */
 const NOT_SPEAKER_ENDINGS: ReadonlySet<string> = new Set([
-	...STREET_WORDS,
-	..."apartments cemetery church garden gardens grove hall hollow manor meadow meadows park pavilion pond ridge square terrace".split(
+	...[...STREET_WORDS].filter((word) => word !== "lane"),
+	..."apartments cemetery garden gardens hollow manor meadow park pavilion ridge square terrace".split(
 		" ",
 	),
 	..."auto bakery brewery cafe contracting daycare diner excavating hardware heating landscaping motors plumbing properties realty rentals restaurant roofing salon tavern towing".split(
