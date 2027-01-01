@@ -255,17 +255,32 @@ export function standingOf(name: string, ctx: CheckContext): Standing {
 /**
  * The people a public-comment section writes as speakers, by the names written
  * there, less this body's officials. A name the section wraps across lines or
- * writes in capitals is among them. A street, a project or a company the
- * section only mentions is not.
+ * writes in capitals is among them, and so is each speaker in a list. A street,
+ * a project or a company the section only mentions is not.
  */
 export function publicCommenters(ctx: CheckContext): readonly string[] {
+	return commentersWritten(
+		ctx,
+		(name, section) =>
+			writtenAsSpeaker(name, section) || listedAsSpeaker(name, section),
+	);
+}
+
+/**
+ * The names `speaks` accepts among those each public-comment section writes,
+ * less this body's officials.
+ */
+function commentersWritten(
+	ctx: CheckContext,
+	speaks: (name: string, section: string) => boolean,
+): readonly string[] {
 	const speakers = commentSections(ctx).flatMap((written) => {
 		// "Mr. van Buren" is read as "Mr. Buren", a surname after an honorific.
 		const section = withoutParticles(written, [...PARTICLES]);
 		return [
 			...extractNamesWithParticles(section),
 			...extractNamesWithParticles(unwrapped(section)),
-		].filter((name) => writtenAsSpeaker(name, section));
+		].filter((name) => speaks(name, section));
 	});
 	return [...new Set(speakers)].filter(
 		(name) => standingOf(name, ctx) === "resident",
@@ -340,11 +355,7 @@ const SPEAKS = /^ (?:also )?(?:spoke|addressed|inquired)\b/;
  * right before a verb of speaking.
  */
 function writtenAsSpeaker(name: string, section: string): boolean {
-	const written = new RegExp(
-		String.raw`(?<![\p{L}\d])${escaped(name).replace(/ /g, String.raw`\s+`)}(?![\p{L}\d])`,
-		"gu",
-	);
-	return [...section.matchAll(written)].some((match) => {
+	return placesOf(name, section).some((match) => {
 		const before = section.slice(0, match.index);
 		if (opensEntry(before)) return true;
 		const after = section
@@ -355,6 +366,97 @@ function writtenAsSpeaker(name: string, section: string): boolean {
 			(ATTRIBUTION.test(after) || SPEAKS.test(after)) &&
 			!PLACE_BEFORE.test(before)
 		);
+	});
+}
+
+/** Each place `section` writes `name`, on one line or wrapped. */
+function placesOf(name: string, section: string): RegExpExecArray[] {
+	const written = new RegExp(
+		String.raw`(?<![\p{L}\d])${escaped(name).replace(/ /g, String.raw`\s+`)}(?![\p{L}\d])`,
+		"gu",
+	);
+	return [...section.matchAll(written)];
+}
+
+/** A number or a bullet that starts an item of a list. */
+const LIST_MARKER = /^\s*(?:\(?\d{1,3}[.)]|[-–—*•·▪])\s*/u;
+
+/** A capitalised word or a number, as a street or a town is written. */
+const ADDRESS_WORD = String.raw`[\p{Lu}\d][\p{L}\d.'’-]*`;
+
+/**
+ * A street address after a name: ", 14 Oak Street", " - 14 N. Oak St.",
+ * " of 14 State Road 46". A number with no street word is not one.
+ */
+const ADDRESS = String.raw`(?:,? (?:of |at )?| [-–—] |,? \()\d+\p{L}?(?: ${ADDRESS_WORD}){0,4} (?:${[
+	...STREET_WORDS,
+	"highway",
+	"hwy",
+	"terrace",
+]
+	.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+	.join("|")})(?![\p{L}\d])`;
+
+/** "Jr." and the like after a name. */
+const SUFFIX = String.raw`(?:,? (?:Jr|Sr|II|III|IV)(?![\p{L}\d])\.?)?`;
+
+/** The rest of a town or a unit after an address, then a topic or nothing. */
+const ENTRY_END = String.raw`\.?\)?(?:,? ${ADDRESS_WORD})*[,;]?(?:$| ?[-–—:] )`;
+
+const ADDRESS_NEXT = new RegExp(`^${SUFFIX}${ADDRESS}`, "u");
+const ADDRESS_ENDS_ENTRY = new RegExp(`^${SUFFIX}${ADDRESS}${ENTRY_END}`, "u");
+
+/** A dash or a colon, then a verb only a person does: " - asked about". */
+const DASH_THEN_SPEAKS = new RegExp(
+	String.raw`^${SUFFIX}(?: [-–—]|:) (?:[Aa]sked|[Ss]aid|[Ss]tated|[Ss]poke|[Ii]nquired|[Ee]xpressed|[Tt]hanked|[Tt]old)\b(?! by\b)`,
+	"u",
+);
+
+/** A line that is an entry of a list: a name, with or without an address. */
+const ENTRY_LINE = new RegExp(
+	String.raw`^[^\p{L}]*\p{Lu}[\p{L}.'’-]*(?: (?:and|&|${[...PARTICLES].join("|")}|\p{Lu}[\p{L}.'’-]*)){1,5}(?:$|${ADDRESS}${ENTRY_END})`,
+	"u",
+);
+
+/**
+ * Words a place, a business or a topic ends with in a list ("Lantern Park",
+ * "Hopper Plumbing", "Speed Bumps"). A speaker with such a surname is left as a
+ * name code cannot tell.
+ */
+const NOT_SPEAKER_ENDINGS: ReadonlySet<string> = new Set([
+	...STREET_WORDS,
+	..."apartments cemetery church garden gardens grove hall hollow manor meadow meadows park pavilion pond ridge square terrace".split(
+		" ",
+	),
+	..."auto bakery brewery cafe contracting daycare diner excavating hardware heating landscaping motors plumbing properties realty rentals restaurant roofing salon tavern towing".split(
+		" ",
+	),
+	..."bumps cleanup complaint complaints concern concerns days demolition dispute drainage flooding issue issues lights noise parking paving permit potholes problem problems removal repair repairs request requests rezone rezoning sidewalk sidewalks sign signs trees variance violation violations weeds".split(
+		" ",
+	),
+]);
+
+/**
+ * Whether `section` lists `name` as a speaker on a line of its own, with an
+ * address or a verb of speaking after it. A line with no list marker and no
+ * verb may be the end of a wrapped sentence, so it counts only as a whole entry
+ * under another.
+ */
+function listedAsSpeaker(name: string, section: string): boolean {
+	const last = name.split(" ").at(-1)?.toLowerCase() ?? "";
+	if (NOT_SPEAKER_ENDINGS.has(last)) return false;
+	return placesOf(name, section).some((match) => {
+		const lines = section.slice(0, match.index).split("\n");
+		const lead = lines.pop() ?? "";
+		if (!ENTRY_LEAD.test(lead) || match[0].includes("\n")) return false;
+		const [restOfLine = ""] = section
+			.slice(match.index + match[0].length)
+			.split("\n");
+		const after = restOfLine.replace(/\s+/g, " ").trimEnd();
+		if (DASH_THEN_SPEAKS.test(after)) return true;
+		if (LIST_MARKER.test(lead)) return ADDRESS_NEXT.test(after);
+		const above = (lines.at(-1) ?? "").replace(/\s+/g, " ").trim();
+		return ADDRESS_ENDS_ENTRY.test(after) && ENTRY_LINE.test(above);
 	});
 }
 
@@ -408,7 +510,8 @@ function namesOf(
 	draft: WriteUp,
 	ctx: CheckContext,
 ): { name: string; passage: string; standing: Standing }[] {
-	const commenters = publicCommenters(ctx);
+	// A name only a list gives as a speaker's is not among these.
+	const commenters = commentersWritten(ctx, writtenAsSpeaker);
 	const isCommenter = (name: string) =>
 		commenters.some(
 			(speaker) => namedIn(name, speaker) || namedIn(speaker, name),

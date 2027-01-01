@@ -1035,3 +1035,124 @@ describe("withoutResidentNames on a speaker written by an honorific and a partic
 		);
 	});
 });
+
+describe("withoutResidentNames on a list of speakers", () => {
+	const listOf = (...lines: string[]) =>
+		contextOf([
+			{
+				kind: "documents",
+				text: ["Privilege of the Floor", ...lines, "Supervisor Comments"].join(
+					"\n",
+				),
+			},
+		]);
+	const refundTo = (name: string) =>
+		ledgerRow({ description: `Refund to ${name}.` });
+
+	it.each([
+		["Ada Lovelace, 12 Elm Street", "Cy Palmer, 14 Oak Street"],
+		["Ada Lovelace, 12 Elm Street", "Cy Palmer, 14 N. Oak St., Springfield"],
+		["Ada Lovelace - 12 Elm Street", "Cy Palmer - 14 Oak Street - drains"],
+		["Ada and Dan Lovelace, 12 Elm Street", "Cy Palmer, 14 Oak Street"],
+		["ADA LOVELACE, 12 ELM STREET", "CY PALMER, 14 OAK STREET"],
+		["Ada Lovelace", "Mr. Cy Palmer, Jr., 14 State Road 46"],
+		[
+			"1. Ada Lovelace, 12 Elm Street",
+			"2. Cy Palmer, 14 Oak Street, on drains",
+		],
+		["1. Ada Lovelace - asked for a drain", "2. Cy Palmer - asked about noise"],
+		["- Ada Lovelace (12 Elm Street)", "- Cy Palmer (14 Oak Street)"],
+		["• Ada Lovelace: spoke on drains", "• Cy Palmer: spoke on noise"],
+		["Ada Lovelace - asked for a drain", "Cy Palmer - Asked about noise"],
+	])("replaces the second speaker in %j, %j", (first, second) => {
+		const { rows, notes } = cleaned(
+			{ ledger: [refundTo("Cy Palmer")] },
+			listOf(first, second),
+		);
+		expect(rows.ledger).toEqual([refundTo("a resident")]);
+		expect(notes).toEqual(["ledger row 1, description: replaced"]);
+	});
+
+	it("replaces every speaker after the first, in a budget discussion too", () => {
+		const list = listOf(
+			"Ada Lovelace, 12 Elm Street",
+			"Cy Palmer, 14 Oak Street",
+			"Dan Hopper, 9 Oak Street",
+		);
+		const { rows } = cleaned(
+			discussion("Drain by Dan Hopper", "Cy Palmer wants a drain."),
+			list,
+		);
+		expect(rows.budgetDiscussions).toEqual([
+			{
+				topic: "Drain by a resident",
+				estimatedAmount: 500,
+				notes: "A resident wants a drain.",
+			},
+		]);
+	});
+
+	it.each([
+		[
+			"Lantern Park",
+			"1. Ada Lovelace, 12 Elm Street",
+			"2. Lantern Park - mowing",
+		],
+		[
+			"Lantern Park",
+			"Ada Lovelace, 12 Elm Street",
+			"Lantern Park, 9 Oak Street",
+		],
+		["Cedar Bluffs", "1. Ada Lovelace, 12 Elm Street", "2. Cedar Bluffs"],
+		[
+			"Cedar Bluffs",
+			"- Ada Lovelace, 12 Elm Street",
+			"- Cedar Bluffs, 14 Lots",
+		],
+		[
+			"Speed Bumps",
+			"1. Ada Lovelace, 12 Elm Street",
+			"2. Speed Bumps - Oak Street",
+		],
+		[
+			"Speed Bumps",
+			"1. Ada Lovelace, 12 Elm Street",
+			"2. Speed Bumps, 9 Oak Street",
+		],
+		[
+			"Hopper Plumbing",
+			"1. Ada Lovelace, 12 Elm Street",
+			"2. Hopper Plumbing, 9 Oak Street",
+		],
+		[
+			"Snow Days",
+			"1. Ada Lovelace, 12 Elm Street",
+			"2. Snow Days, 9 Oak Street",
+		],
+		[
+			"Karst Greenway",
+			"1. Ada Lovelace asked",
+			"2. Karst Greenway - requested by Ada",
+		],
+		[
+			"Cy Palmer",
+			"1. Ada Lovelace, 12 Elm Street",
+			"2. Councilman Cy Palmer, 14 Oak Street",
+		],
+		[
+			"Cy Palmer",
+			"Ada Lovelace said the fence belongs to",
+			"Cy Palmer, 14 Oak Street",
+		],
+		[
+			"Cy Palmer",
+			"Ada Lovelace, 12 Elm Street",
+			"Cy Palmer, 14 Oak Street, and his dog were",
+		],
+	])("leaves %s unchanged and listed, given %j, %j", (name, first, second) => {
+		const row = refundTo(name);
+		const { rows, notes } = cleaned({ ledger: [row] }, listOf(first, second));
+		expect(rows.ledger).toEqual([row]);
+		expect(notes).toEqual(["ledger row 1, description: unidentified-kept"]);
+	});
+});

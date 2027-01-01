@@ -990,3 +990,17 @@ describe("publicCommentCheck on a surname with particles after an honorific", ()
 		).toBe("unchecked");
 	});
 });
+
+describe("publicCommentCheck on the second speaker in a list", () => {
+	const minutes =
+		"Privilege of the Floor\nAda Lovelace, 12 Elm Street\nCy Palmer, 14 Oak Street\nSupervisor Comments";
+
+	it.each([
+		["Cy Palmer asked for a drain.", "fail"],
+		["The council heard about the Palmer drain.", "pass"],
+	])("decides %j as %s", (prose, outcome) => {
+		expect(
+			publicCommentCheck.run(draftOf(prose), contextOf(minutes)).A5?.outcome,
+		).toBe(outcome);
+	});
+});
