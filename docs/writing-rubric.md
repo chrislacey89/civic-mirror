@@ -103,7 +103,9 @@ their text for scoring.
   *asked*. In a list of entries with no blank line between them, a name after
   the first counts only with an address or such a verb after it. Any other name
   there is one code cannot identify. So is a commenter's surname written alone,
-  unless an official or the ledger row's vendor shares it.
+  unless an official or the ledger row's vendor shares it. A name written in
+  capitals is read only when it is a commenter's or has a commenter's surname;
+  any other words in capitals are left as they are and not listed.
 
   A ledger row is a public vote, so it is never dropped and its amount never
   changes. If part of a resident's name is still there after the replacement, a

@@ -482,7 +482,6 @@ describe("namesCheck on a name in capitals or with a particle", () => {
 	const a1 = (prose: string) => namesCheck.run(draftOf(prose), context).A1;
 
 	it.each([
-		"The council heard KEVIN PALMER.",
 		"The council heard Ada van Buren.",
 	])("fails a name in no source: %s", (prose) => {
 		expect(a1(prose)?.outcome).toBe("fail");
@@ -494,5 +493,31 @@ describe("namesCheck on a name in capitals or with a particle", () => {
 		"ADA BUREN filed.",
 	])("passes %s", (prose) => {
 		expect(a1(prose)?.outcome).toBe("pass");
+	});
+});
+
+describe("namesCheck on capitals no source writes", () => {
+	const a1 = (prose: string) =>
+		namesCheck.run(
+			draftOf(prose),
+			contextOf([{ kind: "documents", text: "A state grant was read." }]),
+		).A1;
+
+	it.each([
+		"The town applied for a US EPA grant.",
+		"The money comes from the LIT ED fund.",
+		"The board hired HWC LLP and GRW PC.",
+		"The town will use INDOT CCMG money for paving.",
+		"The council heard KEVIN PALMER.",
+	])("passes %s", (prose) => {
+		expect(a1(prose)?.outcome).toBe("pass");
+	});
+
+	it("fails a name in mixed case beside them, quoting the draft", () => {
+		expect(a1("The US EPA sent Kevin Palmer.")).toEqual({
+			outcome: "fail",
+			evidence:
+				'"Kevin Palmer" is in no source: "The US EPA sent Kevin Palmer."',
+		});
 	});
 });

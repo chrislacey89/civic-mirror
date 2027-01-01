@@ -268,44 +268,17 @@ function namesInRuns({
 	return [...new Set(names)];
 }
 
-/** A name a summary passage writes. */
-export interface PassageName {
-	readonly name: string;
-	/** The passage as the name was read in it. */
-	readonly passage: string;
-	/** Read only from words written in capitals. */
-	readonly inCapitals: boolean;
-}
-
 /**
- * Every name a summary passage writes: as `extractNames` reads it, with a
- * surname's particles kept, and from words in capitals.
+ * Every name a summary passage writes: as `extractNames` reads it, and with a
+ * surname's particles kept.
  */
-export function namesInPassage(passage: string): readonly PassageName[] {
-	const bothWays = (text: string) => [
-		...new Set([...extractNames(text), ...extractNamesWithParticles(text)]),
-	];
-	const written = bothWays(passage);
-	const mixed = inMixedCase(passage);
-	const capitals = bothWays(mixed).filter((name) => !written.includes(name));
+export function namesInPassage(passage: string): readonly string[] {
 	return [
-		...written.map((name) => ({ name, passage, inCapitals: false })),
-		...capitals.map((name) => ({ name, passage: mixed, inCapitals: true })),
+		...new Set([
+			...extractNames(passage),
+			...extractNamesWithParticles(passage),
+		]),
 	];
-}
-
-/**
- * Whether the sources write every word of `name` in capitals, as they write an
- * agency's letters.
- */
-export function writtenInCapitals(name: string, ctx: CheckContext): boolean {
-	return name.split(" ").every((word) => {
-		const capitals = new RegExp(
-			String.raw`(?<![\p{L}\d])${word.toUpperCase().replace(/\./g, "\\.")}(?![\p{L}\d])`,
-			"u",
-		);
-		return ctx.input.sources.some((source) => capitals.test(source.text));
-	});
 }
 
 /** A word in capitals, two letters or more. */
@@ -323,13 +296,26 @@ const CAPITALS_RUN = new RegExp(
 /**
  * `text` with each run of words in capitals written as a name is ("ADA
  * O'BRIEN" as "Ada O'Brien"). A word in capitals on its own, such as an
- * agency's, is left as it is.
+ * agency's, is left as it is. After two words, "and" and a verb of speaking are
+ * in lowercase, so a name ends there: "Ada Lovelace asked".
  */
 export function inMixedCase(text: string): string {
 	return text.replace(CAPITALS_RUN, (run) =>
-		run.replace(/(?<=\p{L}|['’](?=\p{L}(?!\p{L})))\p{Lu}/gu, (letter) =>
-			letter.toLowerCase(),
-		),
+		run
+			.replace(/(?<=\p{L}|['’](?=\p{L}(?!\p{L})))\p{Lu}/gu, (letter) =>
+				letter.toLowerCase(),
+			)
+			.replace(/(?<=\S\s+\S+\s+)\p{L}+(?!\S)/gu, (word) =>
+				endsName(word.toLowerCase()) ? word.toLowerCase() : word,
+			),
+	);
+}
+
+function endsName(word: string): boolean {
+	return (
+		word === "and" ||
+		ATTRIBUTION.test(` ${word}`) ||
+		SPEAKER_MARK.test(` ${word}`)
 	);
 }
 
@@ -378,21 +364,17 @@ function isGrounded(name: string, ctx: CheckContext): boolean {
 /**
  * A1 for names. Everyone the headline, highlights and prose name must be
  * written in the meeting's documents or transcript, or be on the body's
- * officials list for the meeting's date.
+ * officials list for the meeting's date. Words in capitals are not read.
  */
 export const namesCheck: CodeCheck = {
 	owns: ["A1"],
 	run: (draft, ctx) => {
 		const failures = passagesOf(draft).flatMap((passage) =>
 			namesInPassage(passage)
-				.filter(
-					({ name, inCapitals }) =>
-						!isGrounded(name, ctx) &&
-						!(inCapitals && writtenInCapitals(name, ctx)),
-				)
-				.map(({ name, passage: readIn }) => {
+				.filter((name) => !isGrounded(name, ctx))
+				.map((name) => {
 					const sentence =
-						sentencesOf(readIn).find((s) => s.includes(name)) ?? readIn;
+						sentencesOf(passage).find((s) => s.includes(name)) ?? passage;
 					return `"${name}" is in no source: "${sentence}"`;
 				}),
 		);

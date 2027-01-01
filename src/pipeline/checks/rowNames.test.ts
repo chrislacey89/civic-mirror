@@ -929,30 +929,16 @@ describe("withoutResidentNames on a resident written with initials", () => {
 });
 
 describe("withoutResidentNames on a name written only in capitals", () => {
-	it("lists it in a ledger row and leaves it out of the other rows", () => {
-		const row = ledgerRow({ description: "Refund for CY PALMER." });
-		const { rows, notes, lines } = cleaned(
-			{
-				ledger: [row],
-				...discussion("Planner", "CY PALMER would start in May."),
-				sourceDisagreements: [
-					{ topic: "Pay", documentsSay: "CY PALMER", transcriptSays: "$5" },
-				],
-			},
-			WITH_AGENDA,
-		);
+	it("leaves every row as it is when they never spoke at public comment", () => {
+		const rows = rowsOf({
+			ledger: [ledgerRow({ description: "Refund for CY PALMER." })],
+			...discussion("Planner", "CY PALMER would start in May."),
+			sourceDisagreements: [
+				{ topic: "Pay", documentsSay: "CY PALMER", transcriptSays: "$5" },
+			],
+		});
 
-		expect(rows.ledger).toEqual([row]);
-		expect(rows.budgetDiscussions).toEqual([
-			{ topic: "Planner", estimatedAmount: 500 },
-		]);
-		expect(rows.sourceDisagreements).toEqual([]);
-		expect(notes).toEqual([
-			"ledger row 1, description: unidentified-kept",
-			"budget discussion 1, notes: field-left-out",
-			"source disagreement 1, documents' side: row-left-out",
-		]);
-		expect(lines).not.toMatch(/palmer/i);
+		expect(cleaned(rows, WITH_AGENDA)).toEqual({ rows, notes: [], lines: "" });
 	});
 
 	it.each([
@@ -1154,5 +1140,59 @@ describe("withoutResidentNames on a list of speakers", () => {
 		const { rows, notes } = cleaned({ ledger: [row] }, listOf(first, second));
 		expect(rows.ledger).toEqual([row]);
 		expect(notes).toEqual(["ledger row 1, description: unidentified-kept"]);
+	});
+});
+
+describe("withoutResidentNames on capitals beside a known commenter", () => {
+	const spoken = (line: string) =>
+		contextOf([
+			{
+				kind: "documents",
+				text: ["Privilege of the Floor", line, "Supervisor Comments"].join(
+					"\n",
+				),
+			},
+		]);
+	const description = (written: string, ctx = contextOf()) =>
+		cleaned({ ledger: [ledgerRow({ description: written })] }, ctx);
+
+	it.each([
+		"The LIT ED fund was suggested.",
+		"A US EPA grant.",
+		"INDOT CCMG money.",
+		"HWC LLP and GRW PC.",
+		"LANTERN LANE paving.",
+	])("leaves %s as it is, which no source writes", (written) => {
+		const rows = rowsOf({
+			ledger: [ledgerRow({ description: written })],
+			...discussion("Funds", written),
+		});
+		expect(cleaned(rows)).toEqual({ rows, notes: [], lines: "" });
+	});
+
+	it.each([
+		"Ada Lovelace asked about flooding.",
+		"ADA LOVELACE, 12 ELM STREET, asked about flooding.",
+		"ADA LOVELACE ASKED ABOUT FLOODING ON ELM STREET.",
+	])("replaces the commenter where the minutes write %j", (line) => {
+		const { rows, notes } = description(
+			"Refund to ADA LOVELACE.",
+			spoken(line),
+		);
+		expect(rows.ledger[0]?.description).toBe("Refund to a resident.");
+		expect(notes).toEqual(["ledger row 1, description: replaced"]);
+	});
+
+	it("still lists someone else with the commenter's surname", () => {
+		const { rows, notes } = description("Refund to DAN LOVELACE.");
+		expect(rows.ledger[0]?.description).toBe("Refund to DAN LOVELACE.");
+		expect(notes).toEqual(["ledger row 1, description: unidentified-kept"]);
+	});
+
+	it("does not replace half of someone else's name", () => {
+		const { rows } = description("Mr. Lovelace paid DAN LOVELACE.");
+		expect(rows.ledger[0]?.description).toBe(
+			"The description was left out because it named a resident.",
+		);
 	});
 });

@@ -4,9 +4,7 @@ import {
 	extractNamesWithParticles,
 	inMixedCase,
 	namedIn,
-	onOfficialsList,
 	PARTICLES,
-	writtenInCapitals,
 } from "./names.ts";
 import { type RedactedEvidence, redactedEvidence } from "./prePublish.ts";
 import {
@@ -15,6 +13,7 @@ import {
 	publicCommenters,
 	type Standing,
 	standingOf,
+	unsharedSurnames,
 } from "./publicComment.ts";
 import type { CheckContext } from "./types.ts";
 
@@ -469,13 +468,9 @@ function surnamesAlone(
 	vendor: string | undefined,
 	{ check, commenters }: RowContext,
 ): string[] {
-	return commenters
-		.map(surnameOf)
-		.filter(
-			(surname) =>
-				!onOfficialsList(surname, check.officials) &&
-				!(vendor !== undefined && namedIn(surname, vendor)),
-		);
+	return unsharedSurnames(commenters, check.officials).filter(
+		(surname) => !(vendor !== undefined && namedIn(surname, vendor)),
+	);
 }
 
 /**
@@ -499,13 +494,13 @@ function standingInRow(
  * beside another word ("Paid Ada Lovelace"), so the names public comment gives
  * are looked for as written, and a run that holds one gives way to it.
  */
-function peopleIn(text: string, { check, commenters }: RowContext): string[] {
+function peopleIn(text: string, ctx: RowContext): string[] {
 	const writtenIn = (name: string, within: string) =>
 		new RegExp(
 			String.raw`(?<![\p{L}\d])${namePattern(name)}(?![\p{L}\d])`,
 			"u",
 		).test(within);
-	const known = commenters.filter(
+	const known = ctx.commenters.filter(
 		(name) =>
 			name.includes(" ") &&
 			(writtenIn(name, text) || writtenIn(name.toUpperCase(), text)),
@@ -513,20 +508,29 @@ function peopleIn(text: string, { check, commenters }: RowContext): string[] {
 	const others = extractNamesWithParticles(text).filter(
 		(run) => !known.some((name) => writtenIn(name, run)),
 	);
-	const capitals = namesInCapitals(text, check).filter(
+	const capitals = namesInCapitals(text, ctx).filter(
 		(run) => !known.some((name) => namedIn(name, run)),
 	);
 	return [...known, ...others, ...capitals];
 }
 
 /**
- * The names `text` writes only in capitals. Capitals the sources write too are
- * an agency's letters or a printed title, and are not read.
+ * The names `text` writes only in capitals that name a public commenter or hold
+ * the surname of one. Any other capitals are not read.
  */
-function namesInCapitals(text: string, check: CheckContext): string[] {
+function namesInCapitals(
+	text: string,
+	{ check, commenters }: RowContext,
+): string[] {
 	const written = extractNamesWithParticles(text);
+	const surnames = unsharedSurnames(commenters, check.officials);
 	return extractNamesWithParticles(inMixedCase(text)).filter(
-		(name) => !written.includes(name) && !writtenInCapitals(name, check),
+		(name) =>
+			!written.includes(name) &&
+			(commenters.some(
+				(speaker) => namedIn(name, speaker) || namedIn(speaker, name),
+			) ||
+				surnames.some((surname) => namedIn(surname, name))),
 	);
 }
 

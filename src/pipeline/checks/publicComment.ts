@@ -7,7 +7,6 @@ import {
 	namesInPassage,
 	onOfficialsList,
 	PARTICLES,
-	writtenInCapitals,
 } from "./names.ts";
 import type { CheckContext, CodeCheck, WriteUp } from "./types.ts";
 
@@ -503,35 +502,40 @@ function writes(name: string, text: string): boolean {
 }
 
 /**
- * Each name in each passage of the draft, with its standing. Capitals the
- * sources write too are read as a name only when they name a public commenter.
+ * Each name in each passage of the draft, with its standing. Words in capitals
+ * are read as a name only when they name a public commenter or end in the
+ * surname of one.
  */
 function namesOf(
 	draft: WriteUp,
 	ctx: CheckContext,
 ): { name: string; passage: string; standing: Standing }[] {
+	const speakers = publicCommenters(ctx);
 	// A name only a list gives as a speaker's is not among these.
 	const commenters = commentersWritten(ctx, writtenAsSpeaker);
-	const isCommenter = (name: string) =>
-		commenters.some(
+	const surnames = unsharedSurnames(commenters, ctx.officials);
+	const mayBeSpeaker = (name: string) =>
+		speakers.some(
 			(speaker) => namedIn(name, speaker) || namedIn(speaker, name),
-		);
+		) || surnames.some((surname) => name.endsWith(` ${surname}`));
 	return passagesOf(draft).flatMap((passage) => {
-		const read = namesInPassage(passage).filter(
-			({ name, inCapitals }) =>
-				!inCapitals || !writtenInCapitals(name, ctx) || isCommenter(name),
+		const written = namesInPassage(passage);
+		const mixed = inMixedCase(passage);
+		const inCapitals = namesInPassage(mixed).filter(
+			(name) => !written.includes(name) && mayBeSpeaker(name),
 		);
-		const names = read.map(({ name }) => name);
-		const alone = surnamesAloneIn(passage, {
-			names,
-			commenters,
-			officials: ctx.officials,
-		});
+		const names = [...written, ...inCapitals];
+		const alone = surnamesAloneIn(passage, { names, commenters, surnames });
 		return [
-			...read.map((each) => ({
-				name: each.name,
-				passage: each.passage,
-				standing: standingOf(each.name, ctx),
+			...written.map((name) => ({
+				name,
+				passage,
+				standing: standingOf(name, ctx),
+			})),
+			...inCapitals.map((name) => ({
+				name,
+				passage: mixed,
+				standing: standingInCapitals(name, speakers, ctx),
 			})),
 			// A surname alone may be anyone's, so code cannot tell who it is.
 			...alone.map((name) => ({
@@ -544,19 +548,45 @@ function namesOf(
 }
 
 /**
- * Each public commenter's surname that no official shares and `passage` writes
- * outside a full name, as it writes it. `names` are those already read there.
+ * The standing of a name read from capitals. The run may hold a speaker's full
+ * name beside other words ("ADA LOVELACE AND GRACE HOPPER").
+ */
+function standingInCapitals(
+	name: string,
+	speakers: readonly string[],
+	ctx: CheckContext,
+): Standing {
+	const standing = standingOf(name, ctx);
+	const holdsSpeaker = speakers.some(
+		(speaker) => speaker.includes(" ") && namedIn(speaker, name),
+	);
+	return standing === "unresolved" && holdsSpeaker ? "resident" : standing;
+}
+
+/** The surname of each of `commenters` that no official shares. */
+export function unsharedSurnames(
+	commenters: readonly string[],
+	officials: CheckContext["officials"],
+): string[] {
+	return commenters
+		.map((name) => name.slice(name.lastIndexOf(" ") + 1))
+		.filter((surname) => !onOfficialsList(surname, officials));
+}
+
+/**
+ * Each of `surnames`, the public commenters' own, that `passage` writes outside
+ * a full name, as it writes it. `names` are those already read there.
  */
 function surnamesAloneIn(
 	passage: string,
 	{
 		names,
 		commenters,
-		officials,
+		surnames,
 	}: {
 		names: readonly string[];
 		commenters: readonly string[];
-		officials: CheckContext["officials"];
+		surnames: readonly string[];
 	},
 ): string[] {
 	const rest = [...names, ...commenters]
@@ -570,9 +600,6 @@ function surnamesAloneIn(
 				),
 			passage,
 		);
-	const surnames = commenters
-		.map((name) => name.slice(name.lastIndexOf(" ") + 1))
-		.filter((surname) => !onOfficialsList(surname, officials));
 	return [...new Set(surnames)]
 		.flatMap((surname) => [surname, surname.toUpperCase()])
 		.filter((form) => !names.includes(form) && wholeWords(form).test(rest));

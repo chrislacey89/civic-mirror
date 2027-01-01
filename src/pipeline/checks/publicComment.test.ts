@@ -1004,3 +1004,59 @@ describe("publicCommentCheck on the second speaker in a list", () => {
 		).toBe(outcome);
 	});
 });
+
+describe("publicCommentCheck on a summary with words in capitals", () => {
+	const section = (...lines: string[]) =>
+		contextOf(
+			["Privilege of the Floor", ...lines, "Supervisor Comments"].join("\n"),
+		);
+	const mixed = section("Ada Lovelace asked about flooding.");
+	const capitals = section(
+		"ADA LOVELACE ASKED ABOUT FLOODING ON ELM STREET.",
+		"",
+		"GRACE HOPPER AND DAN REED SPOKE.",
+	);
+	const list = section(
+		"1. ADA LOVELACE, 12 ELM STREET",
+		"2. CY PALMER, 9 OAK STREET",
+	);
+	const a5 = (prose: string, ctx: CheckContext) =>
+		publicCommentCheck.run(draftOf(prose), ctx).A5?.outcome;
+
+	it.each([
+		["ADA LOVELACE asked for a drain.", mixed],
+		["A refund went to MR. LOVELACE.", mixed],
+		["RESIDENT ADA LOVELACE SPOKE.", mixed],
+		["ADA LOVELACE asked for a drain.", capitals],
+		["DAN REED asked for a drain.", capitals],
+		["ADA LOVELACE AND GRACE HOPPER asked for a drain.", capitals],
+		["CY PALMER asked for a drain.", list],
+	])("fails a commenter in %s", (prose, ctx) => {
+		expect(a5(prose, ctx)).toBe("fail");
+	});
+
+	it("leaves a commenter's surname after another first name unchecked", () => {
+		expect(a5("DAN LOVELACE asked for a drain.", mixed)).toBe("unchecked");
+	});
+
+	it.each([
+		"The town applied for a US EPA grant.",
+		"The money comes from the LIT ED fund.",
+		"The board hired HWC LLP and GRW PC.",
+		"The town will use INDOT CCMG money for paving.",
+		"LANTERN LANE was paved.",
+		"KEVIN PALMER presented the bid.",
+	])("passes %s", (prose) => {
+		for (const ctx of [mixed, capitals, list]) {
+			expect(a5(prose, ctx)).toBe("pass");
+		}
+	});
+
+	it("passes an engineer the minutes name who shares a commenter's surname", () => {
+		const minutes =
+			"Privilege of the Floor\nAda Lovelace asked about flooding.\nSupervisor Comments\nEngineer Dan Lovelace presented the bid.";
+		expect(a5("DAN LOVELACE presented the bid.", contextOf(minutes))).toBe(
+			"pass",
+		);
+	});
+});
