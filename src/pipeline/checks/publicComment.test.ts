@@ -1004,3 +1004,33 @@ describe("publicCommentCheck on the second speaker in a list", () => {
 		).toBe(outcome);
 	});
 });
+
+describe("publicCommentCheck on an agency's letters in capitals", () => {
+	const context = contextOf(
+		[
+			"Public Comment",
+			"Zia Ott spoke about the culvert.",
+			"Council Comments",
+			"The local income tax economic development fund was read.",
+		].join("\n"),
+	);
+	const a5 = (prose: string) =>
+		publicCommentCheck.run(draftOf(prose), context).A5;
+
+	it.each([
+		"The town applied for a US EPA grant.",
+		"The money comes from the LIT ED fund.",
+		"The board hired HWC LLP and GRW PC.",
+		"The town will use INDOT CCMG money for paving.",
+	])("passes %s", (prose) => {
+		expect(a5(prose)).toEqual({ outcome: "pass" });
+	});
+
+	it("fails a commenter whose name in capitals is as short as letters", () => {
+		expect(a5("The council heard ZIA OTT.")?.outcome).toBe("fail");
+	});
+
+	it("leaves a person in capitals who is in no document unchecked", () => {
+		expect(a5("The council heard CY PALMER.")?.outcome).toBe("unchecked");
+	});
+});

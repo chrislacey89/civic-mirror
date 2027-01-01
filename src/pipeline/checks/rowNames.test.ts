@@ -1156,3 +1156,40 @@ describe("withoutResidentNames on a list of speakers", () => {
 		expect(notes).toEqual(["ledger row 1, description: unidentified-kept"]);
 	});
 });
+
+describe("withoutResidentNames on an agency's letters in capitals", () => {
+	it.each([
+		"The LIT ED fund was suggested.",
+		"A US EPA grant would pay.",
+		"INDOT CCMG money would pay.",
+	])("keeps %s", (notes) => {
+		const rows = rowsOf({
+			ledger: [ledgerRow({ description: notes })],
+			...discussion("Paving", notes),
+		});
+		expect(cleaned(rows)).toEqual({ rows, notes: [], lines: "" });
+	});
+
+	it("leaves out a short name in capitals that a document writes", () => {
+		const ctx = contextOf([
+			{ kind: "documents", text: MINUTES },
+			{ kind: "documents", text: "Agenda\nHire Zed Orr as a planner." },
+		]);
+		const { notes } = cleaned(
+			discussion("Planner", "ZED ORR would start in May."),
+			ctx,
+		);
+		expect(notes).toEqual(["budget discussion 1, notes: field-left-out"]);
+	});
+
+	it("replaces a commenter written in capitals without the middle initial", () => {
+		const ctx = contextOf([
+			{
+				kind: "documents",
+				text: "Public Comment\nZia B. Ott asked about flooding.",
+			},
+		]);
+		const { rows } = cleaned(discussion("Drains", "Raised by ZIA OTT."), ctx);
+		expect(rows.budgetDiscussions[0]?.notes).toBe("Raised by a resident.");
+	});
+});

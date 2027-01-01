@@ -3,11 +3,11 @@ import {
 	ATTRIBUTION,
 	extractNamesWithParticles,
 	inMixedCase,
+	isPersonInCapitals,
 	namedIn,
 	namesInPassage,
 	onOfficialsList,
 	PARTICLES,
-	writtenInCapitals,
 } from "./names.ts";
 import type { CheckContext, CodeCheck, WriteUp } from "./types.ts";
 
@@ -503,8 +503,8 @@ function writes(name: string, text: string): boolean {
 }
 
 /**
- * Each name in each passage of the draft, with its standing. Capitals the
- * sources write too are read as a name only when they name a public commenter.
+ * Each name in each passage of the draft, with its standing. Capitals are read
+ * as a name only when they are a person's or name a public commenter.
  */
 function namesOf(
 	draft: WriteUp,
@@ -519,7 +519,9 @@ function namesOf(
 	return passagesOf(draft).flatMap((passage) => {
 		const read = namesInPassage(passage).filter(
 			({ name, inCapitals }) =>
-				!inCapitals || !writtenInCapitals(name, ctx) || isCommenter(name),
+				inCapitals === null ||
+				isPersonInCapitals({ name: inCapitals, text: passage, ctx }) ||
+				isCommenter(name),
 		);
 		const names = read.map(({ name }) => name);
 		const alone = surnamesAloneIn(passage, {
