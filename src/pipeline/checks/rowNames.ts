@@ -5,10 +5,12 @@ import {
 	inMixedCase,
 	namedIn,
 	PARTICLES,
+	RECORD_WORDS,
 } from "./names.ts";
 import { type RedactedEvidence, redactedEvidence } from "./prePublish.ts";
 import {
 	blankNames,
+	firstNamesPairedIn,
 	pairedFirstNames,
 	provenSpeakers,
 	publicCommenters,
@@ -418,7 +420,23 @@ function fieldReader({
 	const pairedWith = (names: readonly string[]) =>
 		names.flatMap((name) => pairedFirstNames(name, ctx.check));
 	const toLeaveNone = [...replaceable, ...pairedWith(replaceable)];
-	const toBlank = [...uncleared, ...ctx.commenters, ...pairedWith(residents)];
+	// What is printed blanks more: the first names paired with anyone uncleared,
+	// by public comment or by the row itself.
+	const rowTexts = texts.flatMap((text) =>
+		text === undefined ? [] : [inMixedCase(text)],
+	);
+	const toBlank = [
+		...uncleared,
+		...ctx.commenters,
+		...pairedWith(uncleared),
+		...uncleared.flatMap((name) =>
+			firstNamesPairedIn({
+				name,
+				texts: rowTexts,
+				officials: ctx.check.officials,
+			}).filter((first) => readsAsFirstName(first, name)),
+		),
+	];
 
 	// The vendor is a matter of record, so its name is not a resident's name left
 	// behind. An unidentified name with a resident's surname may be that resident.
@@ -627,6 +645,18 @@ function wholeWords(source: string, flags: string): RegExp {
 function sharesSurname(name: string, residents: readonly string[]): boolean {
 	const surname = surnameOf(name);
 	return residents.some((resident) => surnameOf(resident) === surname);
+}
+
+/**
+ * Whether `word` can be a first name beside the surname of `name`: a title, a
+ * record word or a word such as "Town" cannot.
+ */
+function readsAsFirstName(word: string, name: string): boolean {
+	const full = `${word} ${surnameOf(name)}`;
+	return (
+		!RECORD_WORDS.has(word.toLowerCase()) &&
+		extractNamesWithParticles(full).includes(full)
+	);
 }
 
 /** The last word of `name`. */

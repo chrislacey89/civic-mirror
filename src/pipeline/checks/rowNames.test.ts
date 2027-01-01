@@ -1341,3 +1341,61 @@ describe("withoutResidentNames on a name public comment does not show speaking",
 		expect(lines).not.toMatch(/lovelace/i);
 	});
 });
+
+describe("the printed lines for a couple one of whom public comment names", () => {
+	const row = (text: string) => ({
+		ledger: [ledgerRow({ description: text })],
+	});
+
+	it.each([
+		"Easement from Cora and Ada Lovelace.",
+		"CORA AND ADA LOVELACE: the easement.",
+	])("blanks a first name only the row pairs in %j", (text) => {
+		const { lines } = cleaned(row(text));
+
+		expect(lines).toContain("[name]");
+		expect(lines).not.toMatch(/cora/i);
+	});
+
+	it("blanks a first name paired with a name code cannot identify", () => {
+		const ctx = contextOf([
+			{
+				kind: "documents",
+				text: MINUTES.replace(
+					"Dan Lovelace asked for a rezone.",
+					"The board met.",
+				).replace(
+					"Supervisor Comments",
+					"Dora Hopper spoke. She thanked Cora and Dan Lovelace.\nSupervisor Comments",
+				),
+			},
+		]);
+		const { rows, lines } = cleaned(row("Easement from Dan Lovelace."), ctx);
+
+		expect(rows.ledger[0]?.description).toBe("Easement from Dan Lovelace.");
+		expect(lines).not.toContain("Dan");
+
+		const paired = cleaned(row("Easement from Cora and Dan Lovelace."), ctx);
+
+		expect(paired.lines).not.toContain("Cora");
+	});
+
+	it.each([
+		"Town",
+		"Utilities",
+		"Parcel",
+		"Trustee",
+	])("keeps %s, which is no first name, beside the name", (word) => {
+		const { lines } = cleaned(row(`Easement for ${word} and Ada Lovelace.`));
+
+		expect(lines).toContain(`${word} and [name]`);
+	});
+
+	it("leaves a word the row does not pair with the name", () => {
+		const { lines } = cleaned(
+			row("Easement for Karst and the drain, requested by Ada Lovelace."),
+		);
+
+		expect(lines).toContain("Karst and the drain");
+	});
+});

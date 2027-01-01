@@ -328,7 +328,7 @@ export function pairedFirstNames(
  * The first names `texts` pair with `name`, less `officials`. A word after
  * another capitalised word is a surname, not a first name.
  */
-function firstNamesPairedIn({
+export function firstNamesPairedIn({
 	name,
 	texts,
 	officials,
