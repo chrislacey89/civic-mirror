@@ -99,13 +99,14 @@ their text for scoring.
   | Someone code cannot identify | published unchanged and listed for the owner | notes left out; the whole row if the topic names them | whole row left out |
 
   Code reads someone as having spoken only where the minutes' public comment
-  writes the name at the start of an entry or before a verb such as *said* or
-  *asked*. In a list of entries with no blank line between them, a name after
-  the first counts only with an address or such a verb after it. Any other name
-  there is one code cannot identify. So is a commenter's surname written alone,
-  unless an official or the ledger row's vendor shares it. A name written in
-  capitals is read only when it is a commenter's or has a commenter's surname;
-  any other words in capitals are left as they are and not listed.
+  shows the person speaking: a name with an address after it, or before a verb
+  such as *said* or *asked*, or at the start of an entry after *Resident* or
+  *Mr.* or *Ms.* A name in capitals before a colon and a topic counts too. Any
+  other name there is one code cannot identify, such as a heading, a topic, a
+  company, or someone the minutes give an office. So is a commenter's surname
+  written alone, unless an official or the ledger row's vendor shares it. A name
+  written in capitals is read only when it is a commenter's or has a commenter's
+  surname; any other words in capitals are left as they are and not listed.
 
   A ledger row is a public vote, so it is never dropped and its amount never
   changes. If part of a resident's name is still there after the replacement, a

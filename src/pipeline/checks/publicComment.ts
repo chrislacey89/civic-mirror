@@ -7,6 +7,7 @@ import {
 	namesInPassage,
 	onOfficialsList,
 	PARTICLES,
+	TITLES,
 } from "./names.ts";
 import type { CheckContext, CodeCheck, WriteUp } from "./types.ts";
 
@@ -252,16 +253,38 @@ export function standingOf(name: string, ctx: CheckContext): Standing {
 }
 
 /**
- * The people a public-comment section writes as speakers, by the names written
- * there, less this body's officials. A name the section wraps across lines or
- * writes in capitals is among them, and so is each speaker in a list. A street,
- * a project or a company the section only mentions is not.
+ * The names a public-comment section writes where a speaker's goes, less this
+ * body's officials: opening an entry, before a verb of speaking, or in a list
+ * of speakers. A name the section wraps across lines or writes in capitals is
+ * among them. So is a heading or a topic that opens a line, so a name here may
+ * not be a person's: see `provenSpeakers`.
  */
 export function publicCommenters(ctx: CheckContext): readonly string[] {
 	return commentersWritten(
 		ctx,
 		(name, section) =>
 			writtenAsSpeaker(name, section) || listedAsSpeaker(name, section),
+	);
+}
+
+/**
+ * The public commenters whom a section shows to be people speaking, by an
+ * address or a verb of speaking, and gives no office. A heading, a topic, a
+ * company and a titled official are not among them.
+ */
+export function provenSpeakers(ctx: CheckContext): readonly string[] {
+	const asWritten = ctx.input.sources
+		.filter((source) => source.kind === "documents")
+		.map(({ text }) => publicCommentSection(text) ?? "")
+		.join("\n");
+	return commentersWritten(
+		ctx,
+		(name, section) =>
+			!THING_ENDINGS.has(lastWordOf(name)) &&
+			!givenAnOffice(name, section) &&
+			(shownSpeaking(name, section) ||
+				labelsTopicInCapitals(name, asWritten) ||
+				listedAsSpeaker(name, section)),
 	);
 }
 
@@ -350,7 +373,7 @@ const BEFORE_VERB = /^(?:, \d+[^,]{0,40},)?(?:,? who)?/;
 const SPEAKS = /^ (?:also )?(?:spoke|addressed|inquired)\b/;
 
 /**
- * Whether `section` writes `name` as someone speaking: opening an entry, or
+ * Whether `section` writes `name` where a speaker's goes: opening an entry, or
  * right before a verb of speaking.
  */
 function writtenAsSpeaker(name: string, section: string): boolean {
@@ -366,6 +389,88 @@ function writtenAsSpeaker(name: string, section: string): boolean {
 			!PLACE_BEFORE.test(before)
 		);
 	});
+}
+
+/** More verbs a person does, read for only where a name opens an entry. */
+const ENTRY_SPEAKS =
+	/^ (?:also )?(?:brought up|commented|complained|lives|objected|opposed|raised (?:an?|concerns?|questions?)|read an?|resides|shared (?:concerns?|her|his|their)|supported|talked|urged|voiced|wanted|wondered|would like|(?:is|was|were) (?:against|concerned|in favor|opposed|present|upset|worried))\b/;
+
+/** A passive: "requested by", but not "spoke by phone". */
+const DONE_BY = /^ (?!spoke)(?:also )?\p{L}+ by\b/u;
+
+/** Two names read as one, as a heading and the speaker on the line below it. */
+const TWO_NAMES =
+	/\p{Lu}[\p{L}'’-]+ (?:.* )?\p{Lu}[\p{L}'’-]+\s*\n\s*\p{Lu}[\p{L}'’-]+ (?:.* )?\p{Lu}[\p{L}'’-]+/u;
+
+/**
+ * Whether `section` shows `name` speaking: opening an entry with an address, an
+ * honorific, "Resident" or a verb of speaking, or right before such a verb
+ * anywhere else.
+ */
+function shownSpeaking(name: string, section: string): boolean {
+	return placesOf(name, section).some((match) => {
+		if (TWO_NAMES.test(match[0])) return false;
+		const before = section.slice(0, match.index);
+		const after = section
+			.slice(match.index + match[0].length)
+			.replace(/\s+/g, " ");
+		const speaks = (rest: string) =>
+			(ATTRIBUTION.test(rest) || SPEAKS.test(rest)) && !DONE_BY.test(rest);
+		const verbNext = speaks(after.replace(BEFORE_VERB, ""));
+		if (!opensEntry(before)) return verbNext && !PLACE_BEFORE.test(before);
+		const lead = before.slice(before.lastIndexOf("\n") + 1);
+		return (
+			verbNext ||
+			/\p{L}/u.test(lead) ||
+			(ADDRESS_NEXT.test(after) &&
+				!NOT_SPEAKER_ENDINGS.has(lastWordOf(name))) ||
+			[after.replace(/^,/, ""), after.replace(ASIDE, "")].some(
+				(rest) =>
+					speaks(rest) || (ENTRY_SPEAKS.test(rest) && !DONE_BY.test(rest)),
+			)
+		);
+	});
+}
+
+/**
+ * Whether `asWritten` has a line where `name` in capitals labels a topic
+ * ("ADA LOVELACE: flooding."). With a verb after the colon, the line may be
+ * about what the label names ("KARST GREENWAY: a resident asked about it").
+ */
+function labelsTopicInCapitals(name: string, asWritten: string): boolean {
+	if (NOT_SPEAKER_ENDINGS.has(lastWordOf(name))) return false;
+	return new RegExp(
+		String.raw`^[^\p{L}\n]*${escaped(name.toUpperCase())}: (?!.*\b(?:is|are|was|were|will|has|have|\p{L}+ed|said|spoke|told)\b)\p{Ll}`,
+		"mu",
+	).test(asWritten);
+}
+
+/** Titles a member of the public may have. The others are offices. */
+const NOT_OFFICES: ReadonlySet<string> = new Set(
+	"applicant coach contractor developer dr mr mrs ms owner petitioner representative resident rev reverend teacher".split(
+		" ",
+	),
+);
+
+const OFFICE = `(?:${[...TITLES]
+	.filter((title) => !NOT_OFFICES.has(title))
+	.flatMap((title) => [title, title.charAt(0).toUpperCase() + title.slice(1)])
+	.join("|")})`;
+
+/**
+ * Whether `section` writes an office beside `name` anywhere: "Board member Cal
+ * Oldham", which gives "Oldham" one too, or "Cal Oldham, Board member,".
+ */
+function givenAnOffice(name: string, section: string): boolean {
+	const written = escaped(name).replace(/ /g, String.raw`\s+`);
+	return new RegExp(
+		String.raw`(?<![\p{L}\d])(?:${OFFICE}(?:(?<=Capt|Cpl|Det|Lt|Sgt)\.)?\s+(?:\p{Lu}[\p{L}.'’-]*\s+){0,2}${written}(?![\p{L}\d])|${written},\s+(?:(?!(?:of|who)\b)[\p{L}'’-]+\s+){0,4}${OFFICE},)`,
+		"u",
+	).test(section);
+}
+
+function lastWordOf(name: string): string {
+	return name.slice(name.lastIndexOf(" ") + 1).toLowerCase();
 }
 
 /** Each place `section` writes `name`, on one line or wrapped. */
@@ -396,11 +501,23 @@ const ADDRESS = String.raw`(?:,? (?:of |at )?| [-–—] |,? \()\d+\p{L}?(?: ${A
 	.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
 	.join("|")})(?![\p{L}\d])`;
 
+/** Capitalised words or numbers in a row: a street, a group, another name. */
+const CAPITALISED = `${ADDRESS_WORD}(?: ${ADDRESS_WORD})*`;
+
 /** "Jr." and the like after a name. */
 const SUFFIX = String.raw`(?:,? (?:Jr|Sr|II|III|IV)(?![\p{L}\d])\.?)?`;
 
 /** The rest of a town or a unit after an address, then a topic or nothing. */
 const ENTRY_END = String.raw`\.?\)?(?:,? ${ADDRESS_WORD})*[,;]?(?:$| ?[-–—:] )`;
+
+/**
+ * What may part a name that opens an entry from its verb: where they live, whom
+ * they came with, or an aside between commas or brackets.
+ */
+const ASIDE = new RegExp(
+	String.raw`^${SUFFIX}(?:,? (?:and|&|at|from|of|representing|with) (?:the )?(?:(?:her|his|their) \p{Ll}+|${CAPITALISED})|, ${CAPITALISED}(?= (?:and|&) )|, [^,:;]{1,60},| \([^)]{1,60}\))*,?(?: who)?`,
+	"u",
+);
 
 const ADDRESS_NEXT = new RegExp(`^${SUFFIX}${ADDRESS}`, "u");
 const ADDRESS_ENDS_ENTRY = new RegExp(`^${SUFFIX}${ADDRESS}${ENTRY_END}`, "u");
@@ -417,20 +534,24 @@ const ENTRY_LINE = new RegExp(
 	"u",
 );
 
-/**
- * Words a place, a business or a topic ends with in a list ("Lantern Park",
- * "Hopper Plumbing", "Speed Bumps"). A speaker with such a surname is left as a
- * name code cannot tell.
- */
-const NOT_SPEAKER_ENDINGS: ReadonlySet<string> = new Set([
-	...STREET_WORDS,
-	..."apartments cemetery church garden gardens grove hall hollow manor meadow meadows park pavilion pond ridge square terrace".split(
-		" ",
-	),
-	..."auto bakery brewery cafe contracting daycare diner excavating hardware heating landscaping motors plumbing properties realty rentals restaurant roofing salon tavern towing".split(
+/** Words a business or a topic ends with ("Hopper Plumbing", "Speed Bumps"). */
+const THING_ENDINGS: ReadonlySet<string> = new Set([
+	..."apartments auto bakery brewery cafe cemetery contracting daycare diner excavating hardware heating landscaping motors plumbing properties realty rentals restaurant roofing salon tavern towing".split(
 		" ",
 	),
 	..."bumps cleanup complaint complaints concern concerns days demolition dispute drainage flooding issue issues lights noise parking paving permit potholes problem problems removal repair repairs request requests rezone rezoning sidewalk sidewalks sign signs trees variance violation violations weeds".split(
+		" ",
+	),
+]);
+
+/**
+ * Words a place, a business or a topic ends with in a list ("Lantern Park"). A
+ * speaker with such a surname is left as a name code cannot tell.
+ */
+const NOT_SPEAKER_ENDINGS: ReadonlySet<string> = new Set([
+	...STREET_WORDS,
+	...THING_ENDINGS,
+	..."church garden gardens grove hall hollow manor meadow meadows park pavilion pond ridge square terrace".split(
 		" ",
 	),
 ]);
@@ -442,8 +563,7 @@ const NOT_SPEAKER_ENDINGS: ReadonlySet<string> = new Set([
  * under another.
  */
 function listedAsSpeaker(name: string, section: string): boolean {
-	const last = name.split(" ").at(-1)?.toLowerCase() ?? "";
-	if (NOT_SPEAKER_ENDINGS.has(last)) return false;
+	if (NOT_SPEAKER_ENDINGS.has(lastWordOf(name))) return false;
 	return placesOf(name, section).some((match) => {
 		const lines = section.slice(0, match.index).split("\n");
 		const lead = lines.pop() ?? "";
