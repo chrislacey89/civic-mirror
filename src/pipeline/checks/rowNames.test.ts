@@ -1399,3 +1399,101 @@ describe("the printed lines for a couple one of whom public comment names", () =
 		expect(lines).toContain("Karst and the drain");
 	});
 });
+
+describe("withoutResidentNames on a name inside a paragraph of public comment", () => {
+	const commentOf = (line: string) =>
+		contextOf([
+			{
+				kind: "documents",
+				text: [
+					"Privilege of the Floor",
+					`The floor was opened. ${line}`,
+					"Supervisor Comments",
+				].join("\n"),
+			},
+		]);
+
+	it.each([
+		"Ada Lovelace complained about flooding.",
+		"Ada Lovelace also commented on flooding.",
+		"Ada Lovelace wanted a stop sign.",
+		"Ada Lovelace shared concerns about flooding.",
+		"Ada Lovelace voiced concern.",
+		"Ada Lovelace urged them to wait.",
+		"Ada Lovelace objected to the rezone.",
+		"Ada Lovelace opposed the rezone.",
+		"Ada Lovelace wondered when it opens.",
+		"Ada Lovelace brought up flooding.",
+		"Ada Lovelace read a letter.",
+		"Ada Lovelace came forward to speak.",
+		"Ada Lovelace approached the council about flooding.",
+		"Ada Lovelace on 12 Elm Street stated that it floods.",
+		"Ada Lovelace, co-owner and spouse of Bo, stated that it floods.",
+		"Ada Lovelace from the public also commented on flooding.",
+		"Ada Lovelace, 12 Elm Street, complained about flooding.",
+		"Later, resident Ada Lovelace complained about flooding.",
+		"Cy Palmer and Ada Lovelace complained about flooding.",
+	])("replaces a speaker written as %j", (line) => {
+		const { rows, notes } = cleaned(
+			{ ledger: [ledgerRow({ description: "Refund to Ada Lovelace." })] },
+			commentOf(line),
+		);
+		expect(rows.ledger[0]?.description).toBe("Refund to a resident.");
+		expect(notes).toEqual(["ledger row 1, description: replaced"]);
+	});
+
+	it.each([
+		"Ada Lovelace on 12 Elm Street stated that it floods.",
+		"Ada Lovelace from the public also commented on flooding.",
+		"Ada Lovelace approached the Town Council.",
+	])("replaces a speaker whose entry opens %j", (line) => {
+		const { rows } = cleaned(
+			{ ledger: [ledgerRow({ description: "Refund to Ada Lovelace." })] },
+			contextOf([
+				{
+					kind: "documents",
+					text: `Privilege of the Floor\n${line}\nSupervisor Comments`,
+				},
+			]),
+		);
+		expect(rows.ledger[0]?.description).toBe("Refund to a resident.");
+	});
+
+	it.each([
+		["Karst Greenway", "Karst Greenway was opposed."],
+		["Karst Greenway", "Karst Greenway raised questions about cost."],
+		["Karst Greenway", "Karst Greenway came forward in May."],
+		[
+			"Karst Greenway",
+			"Karst Greenway, a new trail, proposed in May, is shut.",
+		],
+		["Karst Greenway", "Karst Greenway, asked Ada Lovelace, is when?"],
+		["Karst Greenway", "People who use Karst Greenway complained."],
+		["Cedar Bluffs", "A woman from Cedar Bluffs complained."],
+		["Duke Realty", "Duke Realty wanted the lot."],
+		[
+			"Bean Blossom",
+			"Ada Lovelace asked about Bean Blossom, complained and left.",
+		],
+		["Cal Oldham", "Clerk Cal Oldham read a letter."],
+		["Cal Oldham", "Pres. Cal Oldham wanted order."],
+		["Cal Oldham", "Cal Oldham from the Highway Department said it floods."],
+		["Cal Oldham", "Cal Oldham, the town's consultant, said it floods."],
+	])("leaves %s in a ledger row, listed, given %j", (name, line) => {
+		const row = ledgerRow({ description: `Approved for ${name}.` });
+		const { rows, notes } = cleaned({ ledger: [row] }, commentOf(line));
+		expect(rows.ledger).toEqual([row]);
+		expect(notes).toEqual(["ledger row 1, description: unidentified-kept"]);
+	});
+
+	it("lists the surname alone of someone shown speaking there", () => {
+		const row = ledgerRow({ description: "The Lovelace drain." });
+		const { rows, notes, lines } = cleaned(
+			{ ledger: [row] },
+			commentOf("Ada Lovelace complained about flooding."),
+		);
+		expect(rows.ledger).toEqual([row]);
+		expect(notes).toEqual(["ledger row 1, description: unidentified-kept"]);
+		expect(lines).not.toMatch(/lovelace/i);
+	});
+});
