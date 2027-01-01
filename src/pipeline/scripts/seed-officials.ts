@@ -4,7 +4,11 @@ import { config } from "dotenv";
 import { drizzle } from "drizzle-orm/libsql";
 import { Effect } from "effect";
 import * as schema from "#/db/schema.ts";
-import { extractNames } from "#/pipeline/checks/names.ts";
+import { escaped, surnameOf } from "#/pipeline/checks/nameMatch.ts";
+import {
+	extractNamesWithParticles,
+	RECORD_WORDS,
+} from "#/pipeline/checks/names.ts";
 import {
 	StorageService,
 	StorageServiceLive,
@@ -36,8 +40,8 @@ const ROLE = String.raw`[A-Z][a-z-]+(?: [A-Z][a-z-]+){0,3}`;
 
 /** The roles `text` prints beside `name`: "Town Manager X", "X, Town Manager". */
 function rolesBeside(name: string, text: string): string[] {
-	const before = new RegExp(String.raw`(${ROLE}) ${name}`, "g");
-	const after = new RegExp(String.raw`${name}, (${ROLE})`, "g");
+	const before = new RegExp(String.raw`(${ROLE}) ${escaped(name)}`, "g");
+	const after = new RegExp(String.raw`${escaped(name)}, (${ROLE})`, "g");
 	return [...text.matchAll(before), ...text.matchAll(after)].flatMap((match) =>
 		match[1] === undefined ? [] : [match[1]],
 	);
@@ -49,10 +53,13 @@ function officialCandidates(
 	minMeetings: number,
 ): OfficialCandidate[] {
 	const ordered = [...minutes].sort((a, b) => a.date.localeCompare(b.date));
+	const endingInRecordWord = [
+		...new Set(ordered.flatMap(({ text }) => extractNamesWithParticles(text))),
+	].filter((name) => RECORD_WORDS.has(surnameOf(name).toLowerCase()));
 	const seen = new Map<string, string[]>();
 	for (const { date, text } of ordered) {
-		for (const name of extractNames(text)) {
-			if (name.includes(" ")) seen.set(name, [...(seen.get(name) ?? []), date]);
+		for (const name of fullNamesIn(text, endingInRecordWord)) {
+			seen.set(name, [...(seen.get(name) ?? []), date]);
 		}
 	}
 	return [...seen]
@@ -67,6 +74,25 @@ function officialCandidates(
 			],
 		}))
 		.sort((a, b) => b.meetings - a.meetings);
+}
+
+/**
+ * The full names `text` writes, reading each of `longer` as a speaker's name,
+ * so that the record word ending it stays in it.
+ */
+function fullNamesIn(text: string, longer: readonly string[]): string[] {
+	const marked = longer.reduce(
+		(rest, name) =>
+			rest.replace(
+				new RegExp(
+					String.raw`(?<![\p{L}\d'’-])${escaped(name)}(?:['’]s)?(?![\p{L}\d'’-]| \p{Lu})`,
+					"gu",
+				),
+				"$&:",
+			),
+		text,
+	);
+	return extractNamesWithParticles(marked).filter((name) => name.includes(" "));
 }
 
 function minutesOfBody(

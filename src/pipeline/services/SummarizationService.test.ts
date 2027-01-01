@@ -82,6 +82,132 @@ describe("SummarizationService", () => {
 		expect(listed.prePublish.kind).not.toBe("held");
 	});
 
+	describe("on names in the rows beside the summary", () => {
+		const MINUTES = [
+			"Old Business",
+			"The council approved the drain for $1,200.00.",
+			"Privilege of the Floor",
+			"Ada Lovelace, 12 Elm Street, asked about flooding.",
+			"Supervisor Comments",
+			"The supervisors had nothing to add.",
+		].join("\n");
+		const decision = {
+			title: "Drain asked for by Ada Lovelace",
+			description: "Approved the drain.",
+			amount: 1200,
+			originalAmount: "$1,200.00",
+			status: "approved" as const,
+			confidence: 0.9,
+			isRecurring: false,
+		};
+		const output: SummarizationOutput = {
+			highlights: [],
+			prose: "",
+			fiscalDecisions: [decision],
+			budgetDiscussions: [
+				{ topic: "Flooding", notes: "Ada Lovelace asked about it." },
+			],
+			sourceDisagreements: [
+				{
+					topic: "Fine for Ada Lovelace",
+					documentsSay: "$5",
+					transcriptSays: "$6",
+					kind: "amount",
+				},
+			],
+		};
+
+		async function summarizeRows(
+			sources: SummarizationInput["sources"],
+			prose = "The council approved a drain.",
+		) {
+			const ledgers: SummarizationOutput["fiscalDecisions"][] = [];
+			const result = await Effect.runPromise(
+				Effect.gen(function* () {
+					const service = yield* SummarizationService;
+					return yield* service.summarize({
+						officials: [],
+						sources,
+						meetingContext: "Town Council, May 27, 2025",
+					});
+				}).pipe(
+					Effect.provide(
+						SummarizationServiceLive({
+							model: "m",
+							generateFn: async () => output,
+							writeFn: async ({ ledger }) => {
+								ledgers.push(ledger);
+								return {
+									highlights: ["Council approves a drain"],
+									prose,
+									finishReason: "stop",
+									usage: null,
+								};
+							},
+						}),
+					),
+				),
+			);
+			return { result, ledgers };
+		}
+
+		const DOCUMENTS = { kind: "documents" as const, text: MINUTES };
+		const TRANSCRIPT = {
+			kind: "transcript" as const,
+			text: "a drain for $1,200.00",
+		};
+
+		it("replaces a public commenter in every kind of row, notes it, and writes the text from the cleaned ledger", async () => {
+			const { result, ledgers } = await summarizeRows([DOCUMENTS, TRANSCRIPT]);
+
+			expect(result.fiscalDecisions).toEqual([
+				{ ...decision, title: "Drain asked for by a resident" },
+			]);
+			expect(result.budgetDiscussions).toEqual([
+				{ topic: "Flooding", notes: "A resident asked about it." },
+			]);
+			expect(result.sourceDisagreements).toEqual([
+				{
+					topic: "Fine for a resident",
+					documentsSay: "$5",
+					transcriptSays: "$6",
+				},
+			]);
+			expect(result.rowNotes.map(({ kind, action }) => [kind, action])).toEqual(
+				[
+					["ledger row", "replaced"],
+					["budget discussion", "replaced"],
+					["source disagreement", "replaced"],
+				],
+			);
+			expect(ledgers).toEqual([result.fiscalDecisions]);
+		});
+
+		it("cleans the rows of a summary that is held for its text, and a name in a row alone holds nothing", async () => {
+			const held = await summarizeRows([DOCUMENTS], "The council approved a");
+			expect(held.result.prePublish.kind).toBe("held");
+			expect(JSON.stringify(held.result.budgetDiscussions)).not.toContain(
+				"Lovelace",
+			);
+
+			const { result } = await summarizeRows([DOCUMENTS]);
+			expect(result.prePublish.kind).not.toBe("held");
+		});
+
+		it("on a video alone, keeps the ledger row and leaves out the discussion notes that name someone", async () => {
+			const { result } = await summarizeRows([TRANSCRIPT]);
+
+			expect(result.fiscalDecisions).toEqual([decision]);
+			expect(result.budgetDiscussions).toEqual([{ topic: "Flooding" }]);
+			expect(result.rowNotes.map(({ kind, action }) => [kind, action])).toEqual(
+				[
+					["ledger row", "unidentified-kept"],
+					["budget discussion", "field-left-out"],
+				],
+			);
+		});
+	});
+
 	describe("with a judge", () => {
 		const output = {
 			highlights: ["Council approves paving bid"],
@@ -672,7 +798,7 @@ describe("SummarizationService", () => {
 			expect(result.sourceDisagreements).toEqual([PAVING_DISAGREEMENT]);
 		});
 
-		it("logs each dropped name disagreement with its topic and both sides", async () => {
+		it("logs that a name disagreement was dropped, without its wording", async () => {
 			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 			try {
 				await summarizeWith(
@@ -685,9 +811,8 @@ describe("SummarizationService", () => {
 
 				expect(warn).toHaveBeenCalledTimes(1);
 				const message = String(warn.mock.calls[0][0]);
-				expect(message).toContain("Town Marshal's name");
-				expect(message).toContain("Jimmie Durnil");
-				expect(message).toContain("Jimmy Gurnell");
+				expect(message).toContain('labelled "name"');
+				expect(message).not.toMatch(/Marshal|Durnil|Gurnell/);
 			} finally {
 				warn.mockRestore();
 			}
@@ -1344,7 +1469,7 @@ describe("SummarizationService", () => {
 				}
 			});
 
-			it("drops the model's second entry for the motion and logs it", async () => {
+			it("drops the model's second entry for the motion and logs that, without its wording", async () => {
 				const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 				try {
 					const title =
@@ -1369,11 +1494,8 @@ describe("SummarizationService", () => {
 					]);
 					expect(warn).toHaveBeenCalledTimes(1);
 					const message = String(warn.mock.calls[0][0]);
-					expect(message).toContain(
-						"E & B Paving bid amount for Community Crossing Grant",
-					);
-					expect(message).toContain("fpaa-215.10");
-					expect(message).toContain("$244,21510");
+					expect(message).toContain("repeating an unread figure");
+					expect(message).not.toMatch(/Paving|Crossing|215|244/);
 				} finally {
 					warn.mockRestore();
 				}

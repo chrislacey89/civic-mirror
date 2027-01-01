@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import type { RowNote } from "#/pipeline/checks/rowNames.ts";
 import type { DatabaseError, LlmError } from "#/pipeline/errors.ts";
 import type { Official } from "#/pipeline/officials/types.ts";
 import { regenerateMeetingSummary } from "#/pipeline/regenerate.ts";
@@ -9,11 +10,15 @@ import { readableSources } from "#/pipeline/sources.ts";
 /**
  * What a detach did. `last-source` removed nothing: the meeting would have
  * been left with a summary and no source to build one from. `not-held` found
- * no document under the URL.
+ * no document under the URL. `rowNotes` lists the names found in the rebuilt
+ * rows, when there were any.
  */
 type DetachOutcome =
-	| { outcome: "detached"; regenerated: boolean }
-	| { outcome: "not-held"; regenerated: boolean }
+	| {
+			outcome: "detached" | "not-held";
+			regenerated: boolean;
+			rowNotes?: readonly RowNote[];
+	  }
 	| { outcome: "last-source" };
 
 /**
@@ -63,13 +68,19 @@ function detachDocumentAndRegenerate(input: {
 			});
 		}
 
-		const { regenerated } = yield* regenerateMeetingSummary({
+		const regeneration = yield* regenerateMeetingSummary({
 			meetingId: input.meetingId,
 			meetingContext: input.meetingContext,
 			glossary: input.glossary,
 			officials: input.officials,
 		});
-		return { outcome: isHeld ? "detached" : "not-held", regenerated };
+		return {
+			outcome: isHeld ? "detached" : "not-held",
+			regenerated: regeneration.regenerated,
+			...(regeneration.regenerated && regeneration.rowNotes.length > 0
+				? { rowNotes: regeneration.rowNotes }
+				: {}),
+		};
 	});
 }
 

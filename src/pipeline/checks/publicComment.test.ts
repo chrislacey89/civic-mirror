@@ -865,3 +865,323 @@ describe("publicCommentCheck on what a qualified heading may decide", () => {
 		);
 	});
 });
+
+describe("A5 evidence on names the draft's flagged names do not cover", () => {
+	const evidenceOf = (prose: string, minutes: string) => {
+		const verdict = publicCommentCheck.run(
+			draftOf(prose),
+			contextOf(minutes),
+		).A5;
+		return verdict?.outcome === "fail"
+			? verdict.evidence
+			: verdict?.outcome === "unchecked"
+				? verdict.reason
+				: "";
+	};
+
+	it("blanks a commenter's surname written alone beside another flagged name", () => {
+		const minutes =
+			"Privilege of the Floor\nAda Lovelace, 12 Elm Street, spoke.\nBo Reed asked about flooding.\nAdjournment";
+		expect(
+			evidenceOf("Bo Reed asked about the Lovelace culvert.", minutes),
+		).toBe(
+			'a resident at public comment is named: "[name] asked about the [name] culvert." (name at 0)',
+		);
+	});
+
+	it.each([
+		"Privilege of the Floor\nAda and Dan Lovelace spoke.\nAdjournment",
+		"Privilege of the Floor\nDan Lovelace spoke.\nAdjournment",
+		"Old Business\nDan Lovelace spoke.",
+	])("blanks a first name paired under one surname, given %j", (minutes) => {
+		const evidence = evidenceOf(
+			"Ada and Dan Lovelace asked about flooding.",
+			minutes,
+		);
+		expect(evidence).toContain('"[name] and [name] asked about flooding."');
+		expect(evidence).not.toMatch(/Ada|Dan|Lovelace/);
+	});
+
+	it("keeps words that are no part of a flagged or commenter's name", () => {
+		expect(
+			evidenceOf(
+				"Dan Lovelace asked about Elm Street and Oak Street.",
+				"Privilege of the Floor\nDan Lovelace spoke.\nAdjournment",
+			),
+		).toBe(
+			'a resident at public comment is named: "[name] asked about Elm Street and Oak Street." (name at 0)',
+		);
+	});
+});
+
+describe("publicCommentCheck on a summary that writes a name another way", () => {
+	const minutes = [
+		"PUBLIC COMMENT",
+		"Ada van Buren spoke about the culvert.",
+		"Grace Hopper spoke about the INDOT LPA agreement.",
+		"COUNCIL COMMENTS",
+		"The INDOT LPA paperwork is filed. MVH FUND balances were read.",
+	].join("\n");
+	const context = contextOf(minutes);
+	const a5 = (prose: string) =>
+		publicCommentCheck.run(draftOf(prose), context).A5;
+
+	it.each([
+		"The council heard GRACE HOPPER on the culvert.",
+		"The council heard Ada van Buren on the culvert.",
+		"The council heard ADA VAN BUREN on the culvert.",
+	])("fails a commenter written as %s", (prose) => {
+		const verdict = a5(prose);
+		expect(verdict?.outcome).toBe("fail");
+		expect(JSON.stringify(verdict)).not.toMatch(/hopper|buren/i);
+	});
+
+	it.each([
+		"The culvert complaint from Hopper was tabled.",
+		"The culvert complaint from HOPPER was tabled.",
+	])("leaves a surname alone unchecked in %s", (prose) => {
+		const verdict = a5(prose);
+		expect(verdict?.outcome).toBe("unchecked");
+		expect(JSON.stringify(verdict)).not.toMatch(/hopper/i);
+	});
+
+	it.each([
+		"INDOT will review the MVH FUND.",
+		"The INDOT LPA agreement was approved.",
+		"Hoppers were bought for the salt barn.",
+	])("passes %s", (prose) => {
+		expect(a5(prose)?.outcome).toBe("pass");
+	});
+});
+
+describe("publicCommentCheck on a surname with particles after an honorific", () => {
+	const a5 = (lines: string, name: string) =>
+		publicCommentCheck.run(
+			draftOf(`A refund went to ${name}.`),
+			contextOf(`Privilege of the Floor\n${lines}\nSupervisor Comments`),
+		).A5?.outcome;
+
+	it.each([
+		["Mr. van Buren spoke.", "Ada van Buren"],
+		["Mr. Van Buren spoke.", "Ada van Buren"],
+		["Mr. van\nBuren spoke.", "Ada van Buren"],
+		["Mr. van Buren spoke.", "Ada Van Buren"],
+		["Ms. de la Cruz spoke.", "Ana de la Cruz"],
+		["Mr. Buren spoke.", "Ada van Buren"],
+	])("fails a name where the section writes %j", (lines, name) => {
+		expect(a5(lines, name)).toBe("fail");
+	});
+
+	it.each([
+		["Mr. van Buren spoke.", "Ada Buren"],
+		["Mr. van Reed spoke.", "Ada van Buren"],
+	])("does not fail where the section writes %j and the draft %s", (lines, name) => {
+		expect(a5(lines, name)).toBe("unchecked");
+	});
+
+	it("does not clear a name that only an honorific outside the section writes", () => {
+		const minutes =
+			"Privilege of the Floor\nThree residents spoke.\nSupervisor Comments\nMr. van Buren presented the bid.";
+		expect(
+			publicCommentCheck.run(
+				draftOf("A refund went to Ada van Buren."),
+				contextOf(minutes),
+			).A5?.outcome,
+		).toBe("unchecked");
+	});
+});
+
+describe("publicCommentCheck on the second speaker in a list", () => {
+	const minutes =
+		"Privilege of the Floor\nAda Lovelace, 12 Elm Street\nCy Palmer, 14 Oak Street\nSupervisor Comments";
+
+	it.each([
+		["Cy Palmer asked for a drain.", "fail"],
+		["The council heard about the Palmer drain.", "unchecked"],
+	])("decides %j as %s", (prose, outcome) => {
+		expect(
+			publicCommentCheck.run(draftOf(prose), contextOf(minutes)).A5?.outcome,
+		).toBe(outcome);
+	});
+});
+
+describe("publicCommentCheck on a listed speaker's surname alone", () => {
+	const ctx = contextOf(
+		"Privilege of the Floor\nAda Lovelace, 12 Elm Street\nCy Palmer, 14 Oak Street\nSupervisor Comments",
+	);
+	const a5 = (prose: string) =>
+		publicCommentCheck.run(draftOf(prose), ctx).A5?.outcome;
+
+	it.each([
+		"PALMER asked for a drain.",
+		"THE PALMER DRAIN was discussed.",
+	])("leaves %j unchecked", (prose) => {
+		expect(a5(prose)).toBe("unchecked");
+	});
+
+	it.each([
+		"The Oak Street drain was discussed.",
+		"The palmer drain was discussed.",
+	])("passes %j", (prose) => {
+		expect(a5(prose)).toBe("pass");
+	});
+});
+
+describe("publicCommentCheck on a summary with words in capitals", () => {
+	const section = (...lines: string[]) =>
+		contextOf(
+			["Privilege of the Floor", ...lines, "Supervisor Comments"].join("\n"),
+		);
+	const mixed = section("Ada Lovelace asked about flooding.");
+	const capitals = section(
+		"ADA LOVELACE ASKED ABOUT FLOODING ON ELM STREET.",
+		"",
+		"GRACE HOPPER AND DAN REED SPOKE.",
+	);
+	const list = section(
+		"1. ADA LOVELACE, 12 ELM STREET",
+		"2. CY PALMER, 9 OAK STREET",
+	);
+	const a5 = (prose: string, ctx: CheckContext) =>
+		publicCommentCheck.run(draftOf(prose), ctx).A5?.outcome;
+
+	it.each([
+		["ADA LOVELACE asked for a drain.", mixed],
+		["A refund went to MR. LOVELACE.", mixed],
+		["RESIDENT ADA LOVELACE SPOKE.", mixed],
+		["ADA LOVELACE asked for a drain.", capitals],
+		["DAN REED asked for a drain.", capitals],
+		["ADA LOVELACE AND GRACE HOPPER asked for a drain.", capitals],
+		["CY PALMER asked for a drain.", list],
+	])("fails a commenter in %s", (prose, ctx) => {
+		expect(a5(prose, ctx)).toBe("fail");
+	});
+
+	it("leaves a commenter's surname after another first name unchecked", () => {
+		expect(a5("DAN LOVELACE asked for a drain.", mixed)).toBe("unchecked");
+	});
+
+	it.each([
+		"The town applied for a US EPA grant.",
+		"The money comes from the LIT ED fund.",
+		"The board hired HWC LLP and GRW PC.",
+		"The town will use INDOT CCMG money for paving.",
+		"LANTERN LANE was paved.",
+	])("passes %s", (prose) => {
+		for (const ctx of [mixed, capitals, list]) {
+			expect(a5(prose, ctx)).toBe("pass");
+		}
+	});
+
+	it("reads a surname after another first name by who spoke", () => {
+		const prose = "KEVIN PALMER presented the bid.";
+		expect(a5(prose, mixed)).toBe("pass");
+		expect(a5(prose, capitals)).toBe("pass");
+		expect(a5(prose, list)).toBe("unchecked");
+	});
+
+	it("passes an engineer the minutes name who shares a commenter's surname", () => {
+		const minutes =
+			"Privilege of the Floor\nAda Lovelace asked about flooding.\nSupervisor Comments\nEngineer Dan Lovelace presented the bid.";
+		expect(a5("DAN LOVELACE presented the bid.", contextOf(minutes))).toBe(
+			"pass",
+		);
+	});
+});
+
+describe("publicCommentCheck on a surname that is also a word of a place or a group", () => {
+	const minutesWith = (outside: string) =>
+		contextOf(
+			MARKED_MINUTES.replace("Ada Lovelace,", "Ada Park,").replace(
+				"Old Business",
+				`Old Business\n${outside}`,
+			),
+		);
+	const a5Of = (prose: string, outside: string) =>
+		publicCommentCheck.run(draftOf(prose), minutesWith(outside)).A5?.outcome;
+
+	it("passes the word when the minutes write it in a department's name", () => {
+		expect(
+			a5Of("Repairs to the Park shelter.", "The Park Department mowed."),
+		).toBe("pass");
+	});
+
+	it("does not pass the surname alone when the minutes write no such name", () => {
+		expect(a5Of("Repairs for Park.", "The board met.")).toBe("unchecked");
+	});
+
+	it.each([
+		"The Ada Park Annexation was tabled.",
+		"Ada Park Easement Agreement",
+		"ADA B. PARK FENCE PERMIT",
+	])("does not pass the surname alone when the minutes write %j", (outside) => {
+		expect(a5Of("Repairs for Park.", outside)).toBe("unchecked");
+	});
+
+	it("passes the word when a department's name stands beside the commenter's full name", () => {
+		expect(
+			a5Of(
+				"Repairs to the Park shelter.",
+				"Ada Park Easement\nThe Park Department mowed.",
+			),
+		).toBe("pass");
+	});
+
+	it("still fails the commenter's full name", () => {
+		expect(a5Of("Ada Park asked.", "The Park Department mowed.")).toBe("fail");
+	});
+});
+
+describe("publicCommentCheck evidence for a name in capitals that does not fail", () => {
+	const ctx = contextOf(
+		"Privilege of the Floor\nAda Lovelace asked about flooding.\nSupervisor Comments",
+	);
+	const evidence = (prose: string) => {
+		const verdict = publicCommentCheck.run(draftOf(prose), ctx).A5;
+		return verdict?.outcome === "fail" ? verdict.evidence : "";
+	};
+
+	it("blanks it", () => {
+		expect(evidence("ADA LOVELACE and CY PALMER asked for a drain.")).toContain(
+			'"[name] and [name] asked for a drain."',
+		);
+	});
+
+	it("keeps words in capitals that are no one's name", () => {
+		expect(evidence("Ada Lovelace asked about the MVH FUND.")).toContain(
+			"the MVH FUND",
+		);
+	});
+});
+
+describe("publicCommentCheck on an official's name followed by a record word", () => {
+	const officials: Official[] = [
+		{
+			name: "Bo Reed",
+			role: "Manager",
+			variants: [],
+			served: { from: "2025-01-01", to: null },
+		},
+	];
+	const a5Of = (comment: string, prose: string) =>
+		publicCommentCheck.run(
+			draftOf(prose),
+			contextOf(
+				`Privilege of the Floor\n${comment}\nSupervisor Comments`,
+				officials,
+			),
+		).A5?.outcome;
+
+	it.each([
+		"The council reviewed Bo Reed Training, a new course.",
+		"BO REED TRAINING was reviewed.",
+	])("passes %j when public comment asks about it", (prose) => {
+		expect(
+			a5Of("Ada Lovelace asked about Bo Reed Training, a new course.", prose),
+		).toBe("pass");
+	});
+
+	it("still fails a speaker whose surname is a record word", () => {
+		expect(a5Of("Mary Ann Lease asked.", "Mary Ann Lease asked.")).toBe("fail");
+	});
+});

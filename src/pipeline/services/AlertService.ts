@@ -1,5 +1,6 @@
 import { Context, Effect, Layer } from "effect";
 import type { RedactedEvidence } from "#/pipeline/checks/prePublish.ts";
+import { describeRowNote, type RowNote } from "#/pipeline/checks/rowNames.ts";
 import type { GateId, SummaryHeldReason } from "#/pipeline/checks/types.ts";
 import { NetworkError } from "#/pipeline/errors.ts";
 import type { HeldReason } from "#/pipeline/held.ts";
@@ -204,12 +205,35 @@ function formatSummaryHeldAlert(input: {
 	};
 }
 
+/**
+ * Builds a subject + body pair for the names found in a stored meeting's
+ * rows: what was replaced or left out, and what was kept for the operator to
+ * look at.
+ */
+function formatRowNamesAlert(input: {
+	bodyName: string;
+	meetingDate: string;
+	notes: readonly RowNote[];
+}): AlertInput {
+	return {
+		subject: `[Civic Mirror] Names in the rows of ${input.bodyName} ${input.meetingDate}`,
+		body: [
+			`The ledger rows, budget discussions or source disagreements of the ${input.meetingDate} ${input.bodyName} meeting named someone who spoke at public comment, or someone code cannot identify. Rows are numbered as the summarizer returned them.`,
+			"",
+			...input.notes.map((note) => `- ${describeRowNote(note)}`),
+			"",
+			"Nothing was held for this, and no ledger row or amount was removed. Look at each name that was kept. Run `pnpm pipeline summaries:audit --check A5` to see the names still in the stored rows.",
+		].join("\n"),
+	};
+}
+
 export {
 	AlertService,
 	AlertServiceLive,
 	formatHeldVideoAlert,
 	formatZeroResultsAlert,
 	formatPipelineErrorAlert,
+	formatRowNamesAlert,
 	formatSummaryHeldAlert,
 };
 export type { AlertInput, AlertScope, AlertSendFn, AlertServiceConfig };

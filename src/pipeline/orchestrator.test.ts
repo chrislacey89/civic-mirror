@@ -6,6 +6,8 @@ import {
 } from "#/db/queries.ts";
 import * as schema from "#/db/schema.ts";
 import type { ScoredDramaCategory } from "#/lib/drama-levels.ts";
+import type { RedactedEvidence } from "#/pipeline/checks/prePublish.ts";
+import type { RowNote } from "#/pipeline/checks/rowNames.ts";
 import { PUBLISHED, summarized } from "#/pipeline/checks/test-outcomes.ts";
 import {
 	DatabaseError,
@@ -5316,6 +5318,178 @@ describe("a summary held by the pre-publish check", () => {
 		);
 		const summaries = await db.select().from(schema.summaries).all();
 		expect(summaries.map((s) => s.status)).toEqual(["held"]);
+	});
+});
+
+describe("names found in a stored meeting's rows", () => {
+	const DATE = "2025-05-27";
+	const VIDEO: YouTubeVideo = {
+		videoId: "council",
+		title: "Ellettsville Town Council, May 27, 2025",
+		publishedAt: "2025-05-28T00:00:00Z",
+		hasCaptions: true,
+	};
+	const NOTE: RowNote = {
+		kind: "budget discussion",
+		number: 2,
+		field: "notes",
+		action: "replaced",
+		quote: "[name] asked about flooding." as RedactedEvidence,
+	};
+	const summaryWith = (rowNotes: readonly RowNote[]) =>
+		summarized({
+			highlights: ["Council approves paving bid"],
+			prose: "The council approved the paving bid.",
+			fiscalDecisions: [],
+			budgetDiscussions: [],
+			sourceDisagreements: [],
+			model: "stub-model",
+			rowNotes,
+		});
+	const COUNCIL = {
+		slug: "town-council",
+		name: "Town Council",
+		youtubeTitlePrefix: "Ellettsville Town Council",
+		youtubeSince: "2025-01-01",
+	};
+	const EGOV: Partial<StubConfig> = {
+		egovListings: [
+			{
+				id: 7,
+				title: "Town Council Meeting Minutes May 27, 2025",
+				date: "06/01/2025",
+				downloadUrl: "https://example.com/doc/7",
+				meetingDate: DATE,
+				documentType: "minutes",
+			},
+		],
+	};
+	const meetingWith = (
+		over: Partial<MeetingSourceState>,
+	): Partial<StubConfig> => ({
+		meetingSourceState: (key) => ({
+			meetingId: 7,
+			date: key.date,
+			session: key.session,
+			hasDocuments: false,
+			transcriptSourceUrl: null,
+			summarySourceKinds: [],
+			...over,
+		}),
+		meetingSources: {
+			documents: [
+				{
+					sourceUrl: "https://example.com/minutes.pdf",
+					rawText: "minutes text",
+					documentType: "minutes",
+					extractionMethod: "text-layer",
+				},
+			],
+			transcript: null,
+			summary: {
+				sourceKinds: ["documents"],
+				sourceFingerprint: "stale",
+				heldReason: null,
+			},
+		},
+	});
+	const HOLD = {
+		outcome: "hold" as const,
+		reason: "check-failed" as const,
+		probability: 0.04,
+		sharedIdentifiers: 0,
+	};
+
+	const PATHS: [string, object, Partial<StubConfig>][] = [
+		["a new eGov document", { egovSearchType: "12" }, EGOV],
+		[
+			"a new school board document",
+			{ finalsiteUrl: "https://example.com/board" },
+			{
+				finalsiteListings: [
+					{
+						date: "May 27, 2025",
+						meetingType: "Regular Meeting",
+						year: 2025,
+						documents: [
+							{
+								uuid: "uuid-minutes",
+								documentType: "minutes",
+								downloadUrl: "/fs/resource-manager/view/uuid-minutes",
+								fileName: "minutes.pdf",
+							},
+						],
+					},
+				],
+			},
+		],
+		[
+			"a video alone",
+			{ youtubePlaylistId: "playlist" },
+			{ youtubeVideos: [VIDEO] },
+		],
+		[
+			"documents that replace a video's summary",
+			{ egovSearchType: "12" },
+			{
+				...EGOV,
+				...meetingWith({ transcriptSourceUrl: videoUrl("council") }),
+				matchResult: HOLD,
+			},
+		],
+		[
+			"a regeneration from documents and a video",
+			{ youtubePlaylistId: "playlist" },
+			{ youtubeVideos: [VIDEO], ...meetingWith({ hasDocuments: true }) },
+		],
+	];
+
+	async function alertsFrom(
+		source: object,
+		stubs: Partial<StubConfig>,
+		rowNotes: readonly RowNote[],
+	) {
+		const log = emptyCallLog();
+		await Effect.runPromise(
+			runPipeline({
+				bodies: [{ ...COUNCIL, ...source }],
+				crawlDelayMs: 0,
+				youtubeDelayMs: 0,
+				networkRetry: { attempts: 0, baseDelayMs: 0 },
+				llmRetry: { attempts: 0, baseDelayMs: 0 },
+				extractPdfText: async () => ({
+					text: "May 27, 2025. Minutes of the Town Council.",
+					method: "text-layer",
+				}),
+				dryRun: false,
+			}).pipe(
+				Effect.provide(
+					buildStubLayers({
+						log,
+						summarizationResult: summaryWith(rowNotes),
+						...stubs,
+					}),
+				),
+			),
+		);
+		expect(log.store.length + log.replaced.length).toBeGreaterThan(0);
+		return log.alert.filter((a) => a.subject.includes("Names in the rows"));
+	}
+
+	it.each(PATHS)("are reported once for %s", async (_path, source, stubs) => {
+		const alerts = await alertsFrom(source, stubs, [NOTE]);
+
+		expect(alerts).toHaveLength(1);
+		expect(alerts[0]?.subject).toContain(DATE);
+		expect(alerts[0]?.body).toContain(
+			'budget discussion 2, notes: a resident at public comment was replaced with "a resident": "[name] asked about flooding."',
+		);
+	});
+
+	it.each(
+		PATHS,
+	)("send nothing for %s when there are none", async (_path, source, stubs) => {
+		expect(await alertsFrom(source, stubs, [])).toEqual([]);
 	});
 });
 

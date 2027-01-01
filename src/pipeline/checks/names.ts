@@ -1,5 +1,11 @@
 import type { Official } from "#/pipeline/officials/types.ts";
 import { failOrPass, passagesOf, sentencesOf } from "./figures.ts";
+import {
+	ATTRIBUTION,
+	namedIn,
+	opensWithSpeaking,
+	wordsOf,
+} from "./nameMatch.ts";
 import type { CheckContext, CodeCheck } from "./types.ts";
 
 /**
@@ -8,16 +14,45 @@ import type { CheckContext, CodeCheck } from "./types.ts";
  */
 const WORD = String.raw`\p{Lu}[\p{L}'’-]*\p{Ll}`;
 
+/** Words a surname carries in lowercase: "Ada van Buren", "Ana de la Cruz". */
+export const PARTICLES: ReadonlySet<string> = new Set(
+	"al bin da das de del della den der des di dos du el la le ter van von".split(
+		" ",
+	),
+);
+
+/**
+ * The words of `name`, with a hyphenated one split, less initials and
+ * particles. Each may be written alone for the person.
+ */
+export function nameParts(name: string): string[] {
+	return name
+		.split(/[ -]/)
+		.filter(
+			(word) => word.replace(/\.$/, "").length > 1 && !PARTICLES.has(word),
+		);
+}
+
 /**
  * A run of capitalised words on one line and in one sentence. An honorific's
  * period and a middle initial do not end it: "Dr. Ada Clerk", "Ada B. Clerk".
  * A possessive does: in "Ada Clerk's Fire Department" the run is "Ada Clerk",
  * so what the possessive owns cannot hide the person.
  */
-const CAPITALISED_RUN = new RegExp(
-	String.raw`(?<![\p{L}\d'’-])(?:(?:Mr|Mrs|Ms|Dr|Sgt|Lt|Capt|Cpl|Det)\.? )?${WORD}(?:(?<!['’]s) (?:\p{Lu}\. )?${WORD})*(?:['’]s)?(?![\p{L}\d])`,
-	"gu",
+const CAPITALISED_RUN = capitalisedRun("");
+
+/** The same run, read across a surname's particles. */
+const RUN_WITH_PARTICLES = capitalisedRun(
+	`(?:(?:${[...PARTICLES].join("|")}) )*`,
 );
+
+/** A capitalised run that may hold `between` before each word after the first. */
+function capitalisedRun(between: string): RegExp {
+	return new RegExp(
+		String.raw`(?<![\p{L}\d'’-])(?:(?:Mr|Mrs|Ms|Dr|Sgt|Lt|Capt|Cpl|Det)\.? )?${WORD}(?:(?<!['’]s) (?:\p{Lu}\. )?${between}${WORD})*(?:['’]s)?(?![\p{L}\d])`,
+		"gu",
+	);
+}
 
 /**
  * Words that open a sentence and are no part of a name. A pronoun is here
@@ -56,12 +91,10 @@ const WEEKDAYS: ReadonlySet<string> = new Set(
 const SUFFIXES: ReadonlySet<string> = new Set(["jr", "sr"]);
 
 /**
- * What follows a last name used alone in a sentence: the rubric's attribution
- * verbs and the ones the summaries use beside them. A capitalised word alone
- * may be anything, so it is read as a name only here or after a title.
+ * What follows a speaker's name as minutes write it, short of a verb: an
+ * address, a colon or a dash.
  */
-const ATTRIBUTION =
-	/^ (?:(?:also|then|later|again) )?(?:acknowledged|added|advised|agreed|announced|asked|clarified|confirmed|discussed|encouraged|explained|expressed|informed|introduced|mentioned|moved|noted|offered|presented|proposed|questioned|recommended|reminded|reported|requested|said|seconded|stated|suggested|thanked|told|voted|warned)\b/;
+const SPEAKER_MARK = /^(?:[,:]| [-–—] | of \d)/;
 
 /**
  * Words that end a job title or rank.
@@ -79,8 +112,21 @@ export const TITLES: ReadonlySet<string> = new Set(
  * surnames (Hall, Park, Lane) are not here, so a run ending in one is still
  * read as a name, and a place with one passes by being in a source.
  */
-const NOT_A_PERSON: ReadonlySet<string> = new Set(
+export const NOT_A_PERSON: ReadonlySet<string> = new Set(
 	"academy account acquisition act administrative agency agreement alley amendment annexation appeal appeals association authority ave avenue bank blvd board boulevard budget building bureau business center centre chamber circle city claims club code college comments commerce commission committee community company construction consulting contract contractors control cooperative corporation council county creek crossing crossings ct cumulative department design development dist district division drive easement economic edgewood education electric ellettsville emergency energy engineering equipment estates exchange exteriors fairgrounds farm farms federal fence festival finance fire floor foundation fund funds funeral garage general girls government group growth heritage highway homes hospital housing inc income indiana industrial institute insurance interlocal investigation legion library llc llp ltd lumber management manual map market matching medical memorial mitigation motor municipal national office old ordinance parkway partners paving pay petition phase plan planning plat plaza police policy program project public quarter ranch recreation redevelopment reimbursement reorganization report reports reserve residential resolution resources richland riverfront road roads roadways rural safety school schools senate services sewage sewer shelter site society solid specifications state station steering stormwater street streets subdivision system tax team tech tif town township trail transit treatment trust union unit united university update updates utilities utility vehicle vehicles village wastewater water week works year youth zoning".split(
+		" ",
+	),
+);
+
+/**
+ * Words the records title money and motions with ("Accounts Payable Vouchers",
+ * "Total Revenues"). They are trimmed from the ends of a run, and a run names
+ * no one only when every word is one of them, so none can hide a person written
+ * beside it: "Approve Ada Lovelace" still names Ada Lovelace. A word that is
+ * also a first or last name (Bond, Grant, Price) does not belong here.
+ */
+export const RECORD_WORDS: ReadonlySet<string> = new Set(
+	"accounts acknowledgement additional agenda appropriating appropriation appropriations approval approve approving asset assets award bid bids bonus capital certifications consent course date debt declaration disc disposal dumping employee establish expenses facilities financial financing global golf improvement improvements increase increases initial items labor lease list maintenance memorandum minutes one-time operating order outlay parcel parcels payable payment payments payroll projection projections projects proposed pumper purchase rate rates received replacement revenue revenues roof septic surplus sweeper table total training truck two updated updating voucher vouchers".split(
 		" ",
 	),
 );
@@ -99,9 +145,21 @@ function wordOf(word: string): string {
 
 /**
  * The name in a capitalised run, as the run writes it, or null if it has none.
- * `after` is the text following the run.
+ * `after` is the text following the run. With `keepsSpeakerSurname`, a record
+ * word ending a speaker's full name stays in it, since it may be the surname,
+ * unless the name without it is on `officials`.
  */
-function nameIn(run: string, after: string): string | null {
+function nameIn({
+	run,
+	after,
+	keepsSpeakerSurname,
+	officials,
+}: {
+	run: string;
+	after: string;
+	keepsSpeakerSurname: boolean;
+	officials: readonly Official[];
+}): string | null {
 	const words = run.replace(/['’]s$/, "").split(" ");
 	const lastTitle = words
 		.map((word) =>
@@ -127,6 +185,10 @@ function nameIn(run: string, after: string): string | null {
 			rest = rest.slice(1);
 		}
 	}
+	// A particle with no first name before it is left off: "de Silva" is "Silva".
+	while (PARTICLES.has(rest[0] ?? "")) {
+		rest = rest.slice(1);
+	}
 	while (
 		rest.length > 0 &&
 		(WEEKDAYS.has(wordOf(rest.at(-1) ?? "")) ||
@@ -136,10 +198,39 @@ function nameIn(run: string, after: string): string | null {
 	}
 	if (DIRECTIONS.has(wordOf(rest[0] ?? "")) && rest.length > 1) return null;
 	if (rest.some((word) => NOT_A_PERSON.has(wordOf(word)))) return null;
-	const full = rest.filter((word) => !/^\p{Lu}\.$/u.test(word)).length >= 2;
+	const person = withoutRecordWords(rest);
+	if (person.length === 0) return null;
+	if (isFullName(person)) {
+		const trimmed = person.join(" ");
+		const speaks = opensWithSpeaking(after) || SPEAKER_MARK.test(after);
+		return keepsSpeakerSurname && speaks && !onOfficialsList(trimmed, officials)
+			? rest.slice(rest.indexOf(person[0] ?? "")).join(" ")
+			: trimmed;
+	}
 	const lastNameAlone =
 		rest.length === 1 && (lastTitle !== -1 || ATTRIBUTION.test(after));
-	return full || lastNameAlone ? rest.join(" ") : null;
+	// One word beside a record word may be a last name ("Reed Payments"), so
+	// the run is kept as written.
+	return isFullName(rest) || lastNameAlone ? rest.join(" ") : null;
+}
+
+/**
+ * Whether `words` has a first and a last name; an initial is neither, nor is a
+ * particle.
+ */
+function isFullName(words: readonly string[]): boolean {
+	return (
+		words.filter((word) => !/^\p{Lu}\.$/u.test(word) && !PARTICLES.has(word))
+			.length >= 2
+	);
+}
+
+/** `words` less the record words at either end. */
+function withoutRecordWords(words: readonly string[]): readonly string[] {
+	const kept = words.flatMap((word, i) =>
+		RECORD_WORDS.has(wordOf(word)) ? [] : [i],
+	);
+	return words.slice(kept.at(0) ?? words.length, (kept.at(-1) ?? 0) + 1);
 }
 
 /**
@@ -149,28 +240,104 @@ function nameIn(run: string, after: string): string | null {
  * read, so "KEVIN PALMER" is not.
  */
 export function extractNames(text: string): readonly string[] {
-	const names = [...text.matchAll(CAPITALISED_RUN)].flatMap((match) => {
+	return namesInRuns({
+		text,
+		runs: CAPITALISED_RUN,
+		keepsSpeakerSurname: false,
+		officials: [],
+	});
+}
+
+/**
+ * `extractNames`, with a surname's particles kept in the name ("Ada van
+ * Buren"), for reading the public commenters and the rows. A speaker's name
+ * also keeps a record word that ends it ("Mary Ann Lease asked"), except after
+ * the name of one of `officials`.
+ */
+export function extractNamesWithParticles(
+	text: string,
+	officials: readonly Official[] = [],
+): readonly string[] {
+	return namesInRuns({
+		text,
+		runs: RUN_WITH_PARTICLES,
+		keepsSpeakerSurname: true,
+		officials,
+	});
+}
+
+function namesInRuns({
+	text,
+	runs,
+	keepsSpeakerSurname,
+	officials,
+}: {
+	text: string;
+	runs: RegExp;
+	keepsSpeakerSurname: boolean;
+	officials: readonly Official[];
+}): readonly string[] {
+	const names = [...text.matchAll(runs)].flatMap((match) => {
 		const end = match.index + match[0].length;
-		const name = nameIn(match[0], text.slice(end, end + 20));
+		const name = nameIn({
+			run: match[0],
+			after: text.slice(end, end + 20),
+			keepsSpeakerSurname,
+			officials,
+		});
 		return name === null ? [] : [name];
 	});
 	return [...new Set(names)];
 }
 
-/** Lowercased words, with punctuation and single letters gone. */
-function wordsOf(text: string): string[] {
-	return text
-		.toLowerCase()
-		.replaceAll("’", "'")
-		.replace(/'s\b/g, "")
-		.split(/[^\p{L}\d'-]+/u)
-		.filter((word) => word.length > 1);
+/**
+ * Every name a summary passage writes: as `extractNames` reads it, and with a
+ * surname's particles kept.
+ */
+export function namesInPassage(
+	passage: string,
+	officials: readonly Official[] = [],
+): readonly string[] {
+	return [
+		...new Set([
+			...extractNames(passage),
+			...extractNamesWithParticles(passage, officials),
+		]),
+	];
 }
 
-/** Whether `name`'s words stand next to each other in `text`, in order. */
-export function namedIn(name: string, text: string): boolean {
-	const phrase = wordsOf(name).join(" ");
-	return ` ${wordsOf(text).join(" ")} `.includes(` ${phrase} `);
+/** A word in capitals, two letters or more. */
+const CAPITALS = String.raw`\p{Lu}[\p{Lu}'’-]*\p{Lu}`;
+
+/**
+ * Words in capitals as minutes may write a name: two or more on end, or an
+ * honorific with its period and the word after it.
+ */
+const CAPITALS_RUN = new RegExp(
+	String.raw`(?<![\p{L}\d'’-])(?:(?:MR|MRS|MS|DR)\. ${CAPITALS}|${CAPITALS}(?:\s+(?:\p{Lu}\. )?${CAPITALS})+)(?![\p{L}\d])`,
+	"gu",
+);
+
+/**
+ * `text` with each run of words in capitals written as a name is ("ADA
+ * O'BRIEN" as "Ada O'Brien"). A word in capitals on its own, such as an
+ * agency's, is left as it is. After two words, "and" and a verb of speaking are
+ * in lowercase, so a name ends there: "Ada Lovelace asked".
+ */
+export function inMixedCase(text: string): string {
+	return text.replace(CAPITALS_RUN, (run) =>
+		run
+			.replace(/(?<=\p{L}|['’](?=\p{L}(?!\p{L})))\p{Lu}/gu, (letter) =>
+				letter.toLowerCase(),
+			)
+			.replace(/(?<=\S\s+\S+\s+)\p{L}+(?!\S)/gu, (word) =>
+				endsName(word.toLowerCase()) ? word.toLowerCase() : word,
+			),
+	);
+}
+
+function endsName(word: string): boolean {
+	return word === "and" || opensWithSpeaking(` ${word}`);
 }
 
 /**
@@ -202,13 +369,13 @@ function isGrounded(name: string, ctx: CheckContext): boolean {
 /**
  * A1 for names. Everyone the headline, highlights and prose name must be
  * written in the meeting's documents or transcript, or be on the body's
- * officials list for the meeting's date.
+ * officials list for the meeting's date. Words in capitals are not read.
  */
 export const namesCheck: CodeCheck = {
 	owns: ["A1"],
 	run: (draft, ctx) => {
 		const failures = passagesOf(draft).flatMap((passage) =>
-			extractNames(passage)
+			namesInPassage(passage, ctx.officials)
 				.filter((name) => !isGrounded(name, ctx))
 				.map((name) => {
 					const sentence =

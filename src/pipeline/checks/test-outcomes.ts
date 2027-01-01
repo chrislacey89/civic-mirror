@@ -8,9 +8,11 @@ import type { SummaryPublication, WriteUp } from "./types.ts";
  * the pre-publish check. For tests that stub the summarizer.
  */
 export function summarized(
-	result: Omit<SummarizationResult, "prePublish">,
+	result: Omit<SummarizationResult, "prePublish" | "rowNotes"> &
+		Partial<Pick<SummarizationResult, "rowNotes">>,
 ): SummarizationResult {
 	return {
+		rowNotes: [],
 		...result,
 		prePublish: checkDraft({
 			draft: {

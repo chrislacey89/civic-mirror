@@ -1,6 +1,10 @@
 import { Context, Duration, Effect, Layer, Schedule, Schema } from "effect";
 import type { Judge } from "#/pipeline/checks/judge.ts";
 import { prePublish } from "#/pipeline/checks/prePublish.ts";
+import {
+	type RowNote,
+	withoutResidentNames,
+} from "#/pipeline/checks/rowNames.ts";
 import type {
 	PrePublishOutcome,
 	Revision,
@@ -132,9 +136,8 @@ const droppedDisagreementKinds: ReadonlySet<ReportedDisagreement["kind"]> =
 
 /**
  * The reported disagreements worth showing a reader, without their kind.
- * The model's label is soft, so each disagreement dropped on it is logged
- * with its topic and both quoted sides, letting an operator check that no
- * real difference was lost.
+ * The model's label is soft, so each disagreement dropped on it is logged. The
+ * log is public and the wording can name a resident, so it is left out.
  */
 function keptDisagreements(
 	reported: readonly ReportedDisagreement[],
@@ -143,10 +146,7 @@ function keptDisagreements(
 		.filter((disagreement) => {
 			if (!droppedDisagreementKinds.has(disagreement.kind)) return true;
 			console.warn(
-				`[summarize] dropped source disagreement labelled "${disagreement.kind}": ` +
-					`topic "${disagreement.topic}", ` +
-					`documents say "${disagreement.documentsSay}", ` +
-					`transcript says "${disagreement.transcriptSays}"`,
+				`[summarize] dropped source disagreement labelled "${disagreement.kind}"`,
 			);
 			return false;
 		})
@@ -268,18 +268,15 @@ function repeatsUnreadFigure(
 ): boolean {
 	if (reported.kind !== "amount") return false;
 	const reportedWords = topicWords(reported.topic);
-	const repeated = unreadableFigures.find(
+	const repeats = unreadableFigures.some(
 		(figure) =>
 			figureIsIn(figure.transcriptSays, reported.transcriptSays) &&
 			[...topicWords(figure.topic)].filter((word) => reportedWords.has(word))
 				.length >= 2,
 	);
-	if (repeated === undefined) return false;
+	if (!repeats) return false;
 	console.warn(
-		`[summarize] dropped source disagreement repeating the unread figure for "${repeated.topic}": ` +
-			`topic "${reported.topic}", ` +
-			`documents say "${reported.documentsSay}", ` +
-			`transcript says "${reported.transcriptSays}"`,
+		"[summarize] dropped source disagreement repeating an unread figure",
 	);
 	return true;
 }
@@ -357,12 +354,15 @@ function proseWarnings(prose: string, highlights: readonly string[]): string[] {
  * identifier, which gets persisted alongside the summary for auditing.
  * `sourceDisagreements` is empty unless both kinds of source were passed, and
  * never holds a disagreement over how a name is spelled. `highlights` and
- * `prose` are the pre-publish check's best draft, which may be held.
+ * `prose` are the pre-publish check's best draft, which may be held. The rows
+ * name no public commenter code could find; `rowNotes` says what was done to
+ * them, and which ledger names are left for the operator to look at.
  */
 type SummarizationResult = Omit<SummarizationOutput, "sourceDisagreements"> & {
 	sourceDisagreements: SourceDisagreement[];
 	model: string;
 	prePublish: PrePublishOutcome;
+	rowNotes: readonly RowNote[];
 };
 
 /** What the pre-publish check needs on top of what the model calls read. */
@@ -635,39 +635,48 @@ function SummarizationServiceLive(
 						verificationText(input.sources),
 						{ asDollarAmount: hasSourceKind(input.sources, "documents") },
 					);
-					// The text is written from the ledger this summary returns, so
-					// the prose cannot carry a figure or an entry the ledger dropped.
-					const checked = await writeAndCheck({
-						config,
-						input,
-						ledger: verified,
-						signal,
-					});
-					const highlights = [...checked.best.highlights];
-					const prose = checked.best.prose;
 					// A disagreement needs two kinds of source to disagree; one
 					// reported from a single kind is the model inventing the other. The
 					// unread figures are already recorded above, so an amount
 					// disagreement about the same motion whose transcript side quotes the
 					// same dollars and cents as one of them is a second entry for it.
+					const sourceDisagreements = bothKinds
+						? [
+								...keptDisagreements(
+									raw.sourceDisagreements.filter(
+										(reported) =>
+											!repeatsUnreadFigure(reported, unreadableFigures),
+									),
+								),
+								...unreadableFigures,
+							]
+						: [];
+					const { rows, notes } = withoutResidentNames(
+						{
+							ledger: verified,
+							budgetDiscussions: raw.budgetDiscussions,
+							sourceDisagreements,
+						},
+						{ input, ledger: verified, officials: input.officials },
+					);
+					// The text is written from the ledger this summary returns, so the
+					// prose cannot carry a figure, an entry or a name the ledger dropped.
+					const checked = await writeAndCheck({
+						config,
+						input,
+						ledger: rows.ledger,
+						signal,
+					});
 					return {
 						...raw,
-						highlights,
-						prose,
-						fiscalDecisions: verified,
-						sourceDisagreements: bothKinds
-							? [
-									...keptDisagreements(
-										raw.sourceDisagreements.filter(
-											(reported) =>
-												!repeatsUnreadFigure(reported, unreadableFigures),
-										),
-									),
-									...unreadableFigures,
-								]
-							: [],
+						highlights: [...checked.best.highlights],
+						prose: checked.best.prose,
+						fiscalDecisions: rows.ledger,
+						budgetDiscussions: rows.budgetDiscussions,
+						sourceDisagreements: rows.sourceDisagreements,
 						model: config.model,
 						prePublish: checked,
+						rowNotes: notes,
 					};
 				},
 				catch: (error) => asLlmError(config.model, error),

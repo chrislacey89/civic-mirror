@@ -4,6 +4,7 @@ import {
 	type ScoredDramaCategory,
 } from "#/lib/drama-levels.ts";
 import { gateEvidence, newPublication } from "#/pipeline/checks/prePublish.ts";
+import type { RowNote } from "#/pipeline/checks/rowNames.ts";
 import type { PrePublishOutcome } from "#/pipeline/checks/types.ts";
 import {
 	extractLongFormDate,
@@ -26,6 +27,7 @@ import {
 	AlertService,
 	formatHeldVideoAlert,
 	formatPipelineErrorAlert,
+	formatRowNamesAlert,
 	formatSummaryHeldAlert,
 	formatZeroResultsAlert,
 } from "#/pipeline/services/AlertService.ts";
@@ -140,6 +142,34 @@ function checkContentAge(
 			),
 		),
 	);
+}
+
+/**
+ * Alerts the operator about what was stored for a meeting: that its summary
+ * is newly held, and the names found in its rows. Every path that stores a
+ * summary calls this, so none can report one without the other.
+ */
+function alertOnStoredSummary(input: {
+	bodyName: string;
+	meetingDate: string;
+	newlyHeld: boolean;
+	prePublish: PrePublishOutcome;
+	rowNotes: readonly RowNote[];
+}): Effect.Effect<void, never, AlertService> {
+	return Effect.gen(function* () {
+		yield* alertIfNewlyHeld(input);
+		if (input.rowNotes.length === 0) return;
+		const alert = yield* AlertService;
+		yield* alert
+			.sendAlert(
+				formatRowNamesAlert({
+					bodyName: input.bodyName,
+					meetingDate: input.meetingDate,
+					notes: input.rowNotes,
+				}),
+			)
+			.pipe(Effect.catch(() => Effect.void));
+	});
 }
 
 /**
@@ -689,11 +719,12 @@ function regenerateAndAlert(input: {
 			}),
 		);
 		if (regeneration.regenerated) {
-			yield* alertIfNewlyHeld({
+			yield* alertOnStoredSummary({
 				bodyName: input.bodyName,
 				meetingDate: input.meetingDate,
 				newlyHeld: regeneration.newlyHeld,
 				prePublish: regeneration.prePublish,
+				rowNotes: regeneration.rowNotes,
 			});
 		}
 	});
@@ -809,11 +840,12 @@ function matchDocumentsToMeeting(input: {
 			}),
 			sourceDisagreements: summary.sourceDisagreements,
 		});
-		yield* alertIfNewlyHeld({
+		yield* alertOnStoredSummary({
 			bodyName: body.name,
 			meetingDate: meeting.date,
 			newlyHeld,
 			prePublish: summary.prePublish,
+			rowNotes: summary.rowNotes,
 		});
 		return { settled: true };
 	});
@@ -1095,11 +1127,12 @@ function processEgovListing(
 		};
 
 		const stored = yield* storage.storeMeeting(meetingInput);
-		yield* alertIfNewlyHeld({
+		yield* alertOnStoredSummary({
 			bodyName: body.name,
 			meetingDate,
 			newlyHeld: stored.newlyHeld,
 			prePublish: summary.prePublish,
+			rowNotes: summary.rowNotes,
 		});
 
 		return { processed: 1, errors: 0 };
@@ -1361,11 +1394,12 @@ function processFinalsiteListing(
 			fiscalDecisions: summary.fiscalDecisions,
 			budgetDiscussions: summary.budgetDiscussions,
 		});
-		yield* alertIfNewlyHeld({
+		yield* alertOnStoredSummary({
 			bodyName: body.name,
 			meetingDate,
 			newlyHeld: stored.newlyHeld,
 			prePublish: summary.prePublish,
+			rowNotes: summary.rowNotes,
 		});
 
 		return { processed: 1, errors: 0 };
@@ -1739,11 +1773,12 @@ function processYouTubeVideo(
 			fiscalDecisions: summary.fiscalDecisions,
 			budgetDiscussions: summary.budgetDiscussions,
 		});
-		yield* alertIfNewlyHeld({
+		yield* alertOnStoredSummary({
 			bodyName: body.name,
 			meetingDate: videoMeeting.date,
 			newlyHeld: meeting.newlyHeld,
 			prePublish: summary.prePublish,
+			rowNotes: summary.rowNotes,
 		});
 
 		yield* storage.storeTranscript({

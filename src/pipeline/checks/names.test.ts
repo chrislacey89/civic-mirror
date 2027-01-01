@@ -4,7 +4,12 @@ import type { Official } from "#/pipeline/officials/types.ts";
 import type { LabelledSource } from "#/pipeline/sources.ts";
 import { feedbackFrom } from "./feedback.ts";
 import { runCodeChecks } from "./index.ts";
-import { extractNames, namesCheck } from "./names.ts";
+import {
+	extractNames,
+	extractNamesWithParticles,
+	namesCheck,
+	RECORD_WORDS,
+} from "./names.ts";
 import type { CheckContext, WriteUp } from "./types.ts";
 
 function contextOf(sources: LabelledSource[]): CheckContext {
@@ -187,6 +192,49 @@ function official(name: string, variants: string[] = []): Official {
 		served: { from: "2020-01-01", to: null },
 	};
 }
+
+describe("extractNames on the words a ledger is written with", () => {
+	it.each([
+		"Accounts Payable Vouchers and Payroll",
+		"Total proposed budget for township assistance.",
+		"Board Member Payments",
+		"Total Revenues of Major Funds",
+		"Proposed Budget and Financial Projections",
+		"Global Sweeper",
+		"Disc Golf Course",
+		"Septic Dumping Rates Increase",
+		"Debt Appropriations",
+		"Minutes Approval Date",
+		"Employee One-Time Bonus",
+	])("reads no person in %j", (text) => {
+		expect(extractNames(text)).toEqual([]);
+	});
+
+	const words = [...RECORD_WORDS].map(
+		(word) => word.charAt(0).toUpperCase() + word.slice(1),
+	);
+
+	it.each(words)("still reads the person beside %s", (word) => {
+		expect(extractNames(`${word} Ada Lovelace`)).toEqual(["Ada Lovelace"]);
+		expect(extractNames(`Ada Lovelace ${word}`)).toEqual(["Ada Lovelace"]);
+	});
+
+	it.each(
+		words,
+	)("still reads a last name on its own beside %s as a name", (word) => {
+		expect(extractNames(`Lovelace ${word}`)).toEqual([`Lovelace ${word}`]);
+		expect(extractNames(`${word} Lovelace`)).toEqual([`${word} Lovelace`]);
+	});
+
+	it.each(words)("fails A1 for an invented person beside %s", (word) => {
+		expect(
+			namesCheck.run(
+				draftOf(`The council approved ${word} Kevin Palmer.`),
+				contextOf([{ kind: "documents", text: "Kevin Patton presented." }]),
+			).A1?.outcome,
+		).toBe("fail");
+	});
+});
 
 describe("namesCheck grounding", () => {
 	const speaks = draftOf("Town Manager Ada Lovelace spoke.");
@@ -372,6 +420,134 @@ describe("namesCheck in the registry", () => {
 			checkId: "A1",
 			quote: "Fire Chief Kevin Palmer asked for a new engine.",
 			finding: '"Kevin Palmer" is in no document or transcript',
+		});
+	});
+});
+
+describe("extractNamesWithParticles", () => {
+	it.each([
+		["Refund to Ada van Buren", ["Ada van Buren"]],
+		["Ana de la Cruz spoke.", ["Ana de la Cruz"]],
+		["Later de Silva said no.", ["Silva"]],
+	])("reads the name in %s", (text, names) => {
+		expect(extractNamesWithParticles(text)).toEqual(names);
+	});
+
+	it("joins no words across an ordinary lowercase word", () => {
+		expect(extractNamesWithParticles("Ada Lovelace and Bo Reed")).toEqual([
+			"Ada Lovelace",
+			"Bo Reed",
+		]);
+	});
+
+	it("changes nothing about what extractNames reads", () => {
+		expect(extractNames("Refund to Ada van Buren")).toEqual([]);
+	});
+});
+
+describe("extractNamesWithParticles on a name ending in a record word", () => {
+	it.each([
+		"Mary Ann Lease asked about flooding.",
+		"Mary Ann Lease, 14 Elm Street",
+	])("keeps the whole name of the speaker in %j", (text) => {
+		expect(extractNamesWithParticles(text)).toEqual(["Mary Ann Lease"]);
+	});
+
+	it("trims the record word where no one is written as speaking", () => {
+		expect(extractNamesWithParticles("Refund to Ada Lovelace Payment")).toEqual(
+			["Ada Lovelace"],
+		);
+	});
+
+	it("names no one in a ledger title followed by a comma", () => {
+		expect(
+			extractNamesWithParticles("Accounts Payable Vouchers, and Payroll"),
+		).toEqual([]);
+	});
+
+	it("changes nothing about what extractNames reads", () => {
+		expect(extractNames("Mary Ann Lease asked about flooding.")).toEqual([
+			"Mary Ann",
+		]);
+	});
+});
+
+describe("namesCheck on a name in capitals or with a particle", () => {
+	const context = contextOf([
+		{
+			kind: "documents",
+			text: "Ada Buren filed. INDOT and the MVH FUND were read. The LPA signs.",
+		},
+	]);
+	const a1 = (prose: string) => namesCheck.run(draftOf(prose), context).A1;
+
+	it.each([
+		"The council heard Ada van Buren.",
+	])("fails a name in no source: %s", (prose) => {
+		expect(a1(prose)?.outcome).toBe("fail");
+	});
+
+	it.each([
+		"INDOT will review the MVH FUND.",
+		"The INDOT LPA paperwork was approved.",
+		"ADA BUREN filed.",
+	])("passes %s", (prose) => {
+		expect(a1(prose)?.outcome).toBe("pass");
+	});
+});
+
+describe("namesCheck on capitals no source writes", () => {
+	const a1 = (prose: string) =>
+		namesCheck.run(
+			draftOf(prose),
+			contextOf([{ kind: "documents", text: "A state grant was read." }]),
+		).A1;
+
+	it.each([
+		"The town applied for a US EPA grant.",
+		"The money comes from the LIT ED fund.",
+		"The board hired HWC LLP and GRW PC.",
+		"The town will use INDOT CCMG money for paving.",
+		"The council heard KEVIN PALMER.",
+	])("passes %s", (prose) => {
+		expect(a1(prose)?.outcome).toBe("pass");
+	});
+
+	it("fails a name in mixed case beside them, quoting the draft", () => {
+		expect(a1("The US EPA sent Kevin Palmer.")).toEqual({
+			outcome: "fail",
+			evidence:
+				'"Kevin Palmer" is in no source: "The US EPA sent Kevin Palmer."',
+		});
+	});
+});
+
+describe("a name on the officials list followed by a record word", () => {
+	const officials: Official[] = [
+		{
+			name: "Bo Reed",
+			role: "Manager",
+			variants: [],
+			served: { from: "2025-01-01", to: null },
+		},
+	];
+	const a1 = (prose: string) =>
+		namesCheck.run(draftOf(prose), {
+			...contextOf([{ kind: "documents", text: "A course was read." }]),
+			officials,
+		}).A1;
+
+	it.each([
+		"The council reviewed Bo Reed Training, a $300 course.",
+		"Bo Reed Payroll: raised to $300.",
+	])("is read as the official in %j", (prose) => {
+		expect(a1(prose)?.outcome).toBe("pass");
+	});
+
+	it("keeps the record word of a speaker who is not on the list", () => {
+		expect(a1("The council heard Mary Ann Lease, 14 Elm Street.")).toEqual({
+			outcome: "fail",
+			evidence: expect.stringContaining('"Mary Ann Lease" is in no source'),
 		});
 	});
 });

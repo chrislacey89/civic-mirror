@@ -2,6 +2,8 @@ import { eq } from "drizzle-orm";
 import { Effect, Layer } from "effect";
 import { describe, expect, it } from "vitest";
 import * as schema from "#/db/schema.ts";
+import type { RedactedEvidence } from "#/pipeline/checks/prePublish.ts";
+import type { RowNote } from "#/pipeline/checks/rowNames.ts";
 import { PUBLISHED, summarized } from "#/pipeline/checks/test-outcomes.ts";
 import { detachDocumentAndRegenerate } from "#/pipeline/detach.ts";
 import { LlmError } from "#/pipeline/errors.ts";
@@ -72,7 +74,10 @@ async function setup(options: {
 
 	const calls: SummarizationInput[] = [];
 	/** Set `failing` to make the next summarize calls fail. */
-	const summarizer = { failing: false };
+	const summarizer: { failing: boolean; rowNotes: readonly RowNote[] } = {
+		failing: false,
+		rowNotes: [],
+	};
 	const summarization = Layer.succeed(SummarizationService, {
 		summarize: (input) =>
 			Effect.suspend(() => {
@@ -81,7 +86,7 @@ async function setup(options: {
 					? Effect.fail(
 							new LlmError({ model: "regenerating-model", message: "down" }),
 						)
-					: Effect.succeed(REGENERATED);
+					: Effect.succeed({ ...REGENERATED, rowNotes: summarizer.rowNotes });
 			}),
 		rewrite: () => Effect.die("rewrite is not used by detach"),
 	});
@@ -174,6 +179,27 @@ async function setup(options: {
 }
 
 describe("detachDocumentAndRegenerate", () => {
+	it("reports the names found in the rebuilt rows", async () => {
+		const { summarizer, detach } = await setup({
+			documents: [AUGUST_MINUTES, JULY_MINUTES],
+		});
+		summarizer.rowNotes = [
+			{
+				kind: "ledger row",
+				number: 1,
+				field: "title",
+				action: "unidentified-kept",
+				quote: "Hiring of [name]" as RedactedEvidence,
+			},
+		];
+
+		expect(await detach(JULY_URL)).toEqual({
+			outcome: "detached",
+			regenerated: true,
+			rowNotes: summarizer.rowNotes,
+		});
+	});
+
 	it("removes the document and rebuilds the summary from the sources that remain", async () => {
 		const { calls, detach, rows } = await setup({
 			documents: [AUGUST_MINUTES, JULY_MINUTES],

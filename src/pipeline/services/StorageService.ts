@@ -16,6 +16,7 @@ import {
 	type RedactedEvidence,
 	redactedEvidence,
 } from "#/pipeline/checks/prePublish.ts";
+import type { MeetingRows } from "#/pipeline/checks/rowNames.ts";
 import {
 	GATE_IDS,
 	type GateId,
@@ -299,16 +300,12 @@ interface StorageServiceInterface {
 		windowDays: number;
 	}): Effect.Effect<MeetingSourceState[], DatabaseError>;
 	/**
-	 * A meeting's stored summary text, held or not, and its fiscal ledger, in
-	 * the shapes the pre-publish checks read. Null when it has no summary.
+	 * A meeting's stored summary text, held or not, and the rows its page shows
+	 * beside it, in the shapes the checks read. Null when it has no summary.
 	 */
-	getStoredWriteUp(meetingId: number): Effect.Effect<
-		{
-			writeUp: WriteUp;
-			ledger: SummarizationOutput["fiscalDecisions"];
-		} | null,
-		DatabaseError
-	>;
+	getStoredWriteUp(
+		meetingId: number,
+	): Effect.Effect<({ writeUp: WriteUp } & MeetingRows) | null, DatabaseError>;
 	/**
 	 * A meeting's fiscal decisions as stored, in the shape the writer and the
 	 * pre-publish checks read; empty when it has none.
@@ -1037,19 +1034,23 @@ async function findNearbyDocumentOnlyMeetingsQuery(
 async function getStoredWriteUpQuery(
 	db: LibSQLDatabase<typeof schema>,
 	meetingId: number,
-): Promise<{
-	writeUp: WriteUp;
-	ledger: SummarizationOutput["fiscalDecisions"];
-} | null> {
+): Promise<({ writeUp: WriteUp } & MeetingRows) | null> {
 	const summary = await db
 		.select({
 			highlights: schema.summaries.highlights,
 			prose: schema.summaries.prose,
+			sourceDisagreements: schema.summaries.sourceDisagreements,
 		})
 		.from(schema.summaries)
 		.where(eq(schema.summaries.meetingId, meetingId))
 		.get();
 	if (!summary) return null;
+	const discussions = await db
+		.select()
+		.from(schema.budgetDiscussions)
+		.where(eq(schema.budgetDiscussions.meetingId, meetingId))
+		.orderBy(schema.budgetDiscussions.id)
+		.all();
 
 	return {
 		writeUp: {
@@ -1057,6 +1058,12 @@ async function getStoredWriteUpQuery(
 			prose: summary.prose,
 		},
 		ledger: await getStoredLedgerQuery(db, meetingId),
+		budgetDiscussions: discussions.map((discussion) => ({
+			topic: discussion.topic,
+			estimatedAmount: discussion.estimatedAmount ?? undefined,
+			notes: discussion.notes ?? undefined,
+		})),
+		sourceDisagreements: summary.sourceDisagreements as SourceDisagreement[],
 	};
 }
 

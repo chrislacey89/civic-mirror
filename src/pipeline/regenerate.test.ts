@@ -2,6 +2,8 @@ import { eq } from "drizzle-orm";
 import { Effect, Layer } from "effect";
 import { describe, expect, it } from "vitest";
 import * as schema from "#/db/schema.ts";
+import type { RedactedEvidence } from "#/pipeline/checks/prePublish.ts";
+import type { RowNote } from "#/pipeline/checks/rowNames.ts";
 import { publicationOf, summarized } from "#/pipeline/checks/test-outcomes.ts";
 import { LlmError } from "#/pipeline/errors.ts";
 import {
@@ -442,6 +444,34 @@ describe("regenerateBodySummaries", () => {
 				scope,
 			}).pipe(Effect.provide(layers)),
 		);
+
+	it("reports the names found in a rebuilt meeting's rows", async () => {
+		const rowNotes: RowNote[] = [
+			{
+				kind: "ledger row",
+				number: 1,
+				field: "title",
+				action: "unidentified-kept",
+				quote: "Hiring of [name]" as RedactedEvidence,
+			},
+		];
+		const context = await setup({
+			documents: [MINUTES],
+			result: summarized({ ...REGENERATED, rowNotes }),
+		});
+		await combine(context);
+
+		const outcomes = await regenerateAll(context.layers);
+
+		expect(outcomes).toEqual([
+			{
+				meetingId: context.meeting.id,
+				date: "2025-05-27",
+				outcome: "regenerated",
+				rowNotes,
+			},
+		]);
+	});
 
 	it("summarizes again each meeting of the body whose summary was built from documents and a transcript", async () => {
 		const context = await setup({ documents: [MINUTES] });
