@@ -12,7 +12,6 @@ import {
 	blankNames,
 	firstNamesPairedIn,
 	pairedFirstNames,
-	provenSpeakers,
 	publicCommenters,
 	type Standing,
 	standingOf,
@@ -66,18 +65,11 @@ export interface RowFinding extends RowField {
 /** What every row of a meeting is read against. */
 interface RowContext {
 	readonly check: CheckContext;
-	/** Every name public comment writes where a speaker's goes. */
 	readonly commenters: readonly string[];
-	/** Those of them it shows speaking. Only these become "a resident". */
-	readonly speakers: readonly string[];
 }
 
 function rowContextOf(check: CheckContext): RowContext {
-	return {
-		check,
-		commenters: publicCommenters(check),
-		speakers: provenSpeakers(check),
-	};
+	return { check, commenters: publicCommenters(check) };
 }
 
 type LedgerRow = MeetingRows["ledger"][number];
@@ -501,15 +493,15 @@ function surnamesAlone(
 
 /**
  * A name's standing as a row writes it. A resident is someone public comment
- * shows speaking; code cannot tell who any other name there is.
+ * writes as a speaker; code cannot tell who any other name there is.
  */
 function standingInRow(
 	name: string,
-	{ check, speakers }: RowContext,
+	{ check, commenters }: RowContext,
 ): Standing {
 	const standing = standingOf(name, check);
 	if (standing !== "resident") return standing;
-	const speaks = speakers.some(
+	const speaks = commenters.some(
 		(speaker) => namedIn(name, speaker) || namedIn(speaker, name),
 	);
 	return speaks ? "resident" : "unresolved";
