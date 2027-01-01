@@ -3,11 +3,10 @@ import type { SourceDisagreement } from "#/pipeline/sources.ts";
 import {
 	extractNamesWithParticles,
 	inMixedCase,
-	isPersonInCapitals,
 	namedIn,
 	onOfficialsList,
 	PARTICLES,
-	withoutNames,
+	writtenInCapitals,
 } from "./names.ts";
 import { type RedactedEvidence, redactedEvidence } from "./prePublish.ts";
 import {
@@ -514,30 +513,20 @@ function peopleIn(text: string, { check, commenters }: RowContext): string[] {
 	const others = extractNamesWithParticles(text).filter(
 		(run) => !known.some((name) => writtenIn(name, run)),
 	);
-	const capitals = namesInCapitals(text, { check, commenters }).filter(
+	const capitals = namesInCapitals(text, check).filter(
 		(run) => !known.some((name) => namedIn(name, run)),
 	);
 	return [...known, ...others, ...capitals];
 }
 
 /**
- * The people `text` writes only in capitals. An agency's letters and a title
- * the sources print in capitals are not read.
+ * The names `text` writes only in capitals. Capitals the sources write too are
+ * an agency's letters or a printed title, and are not read.
  */
-function namesInCapitals(
-	text: string,
-	{ check, commenters }: RowContext,
-): string[] {
+function namesInCapitals(text: string, check: CheckContext): string[] {
 	const written = extractNamesWithParticles(text);
 	return extractNamesWithParticles(inMixedCase(text)).filter(
-		(name) =>
-			!written.includes(name) &&
-			(isPersonInCapitals({
-				name: withoutNames(name, written),
-				text,
-				ctx: check,
-			}) ||
-				commenters.some((speaker) => namedIn(name, speaker))),
+		(name) => !written.includes(name) && !writtenInCapitals(name, check),
 	);
 }
 

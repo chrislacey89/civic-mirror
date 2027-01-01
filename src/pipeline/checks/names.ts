@@ -122,23 +122,6 @@ export const RECORD_WORDS: ReadonlySet<string> = new Set(
 	),
 );
 
-/**
- * First names, by which a run in capitals reads as a person's ("CY PALMER")
- * and not as an agency's letters ("US EPA").
- */
-const FIRST_NAMES: ReadonlySet<string> = new Set(
-	"aaron abby abe abel abigail abraham ada adam adele adrian agnes al alan albert alec alex alexander alexandra alexis alfred ali alice alicia alison allan allen allison alma alvin alyssa amanda amber amelia amy ana andre andrea andrew andy angel angela angie anita ann anna anne annette annie anthony antonio april ariel arlene arnold art arthur ashley aubrey audrey austin ava barb barbara barry beatrice becky belinda ben benjamin bernard bernice beth bethany betsy betty beverly bill billy blake bo bob bobby bonnie brad bradley brandi brandon brenda brent brett brian bridget brittany brooke bruce bryan bryce caleb cameron camille candace carl carla carlos carmen carol caroline carolyn carrie casey cassandra cathy cecil cecilia cedric chad charlene charles charlie charlotte chase chelsea cheryl chester chloe chris christian christina christine christopher cindy claire clara clarence clark claude claudia clay clayton clifford clint clinton clyde cody colin colleen connie connor cora corey courtney craig crystal curt curtis cy cynthia daisy dale damon dan dana daniel danielle danny darlene darrell darren daryl dave david dawn dean deb debbie deborah debra delores denise dennis derek derrick desiree devin diana diane dianne dick dominic don donald donna dora doreen doris dorothy doug douglas drew duane dustin dwayne dwight dylan earl ed eddie edgar edith edmund eduardo edward edwin eileen elaine eleanor elena eli elias elijah elizabeth ella ellen elmer eloise elsie emily emma eric erica erik erin ernest esther ethan ethel eugene eva evan eve evelyn faith faye felicia felix fernando florence floyd frances francis francisco frank franklin fred frederick gabriel gail garrett gary gavin gene geoffrey george gerald geraldine gil gilbert gina ginger gladys glen glenn gloria gordon grace grant greg gregory greta gus guy gwen hank hannah harold harriet harry harvey hazel heather hector heidi helen henry herbert herman holly homer hope horace horatio howard hubert hugh ian ida imogen ingrid ira irene iris irma isaac isabel isaiah ivan jack jackie jackson jacob jacqueline jake james jamie jan jane janet janice jared jasmine jason jay jean jeanne jeff jeffery jeffrey jen jenna jennifer jenny jeremiah jeremy jerome jerry jesse jessica jesus jill jim jimmy jo joan joann joanna joanne joe joel john johnny jon jonathan jordan jorge jose joseph josh joshua joy joyce juan juanita judith judy julia julian julie june justin kara karen karl kate katherine kathleen kathryn kathy katie kay kayla keith kelly ken kendra kenneth kenny kent kerry kevin kim kimberly kirk kris kristen kristin kristina kurt kyle lana lance larry laura lauren laurie lawrence leah lee lena leo leon leonard leroy leslie lester levi lewis liam lillian lily linda lindsay lindsey lisa liz lloyd logan lois lonnie lora loretta lori lorraine louis louise lucas lucille lucy luis luke luther lydia lyle lynn mabel mack madison mae maggie malcolm mandy manuel marc marcia marcus margaret maria marian marie marilyn mario marion marjorie mark marlene marsha marshall martha martin marty marvin mary mason matt matthew maureen maurice max maxine may megan melanie melinda melissa melvin mia micah michael micheal michele michelle miguel mike mildred milton mindy miranda misty mitch mitchell molly monica morgan myra myrtle nancy naomi natalie natasha nate nathan nathaniel neil nell nelson nicholas nick nicole nina noah noel nora norma norman olga oliver olivia omar opal ophelia oscar otis otto owen pam pamela pat patricia patrick patsy patti patty paul paula pauline pearl peg peggy penny percy perry pete peter phil philip phillip phyllis polly rachel ralph ramon randall randy raul ray raymond rebecca regina renee rex rhonda ricardo richard rick ricky rita rob robert roberta roberto robin rochelle rod rodney roger roland ron ronald ronnie rosa rosalind rose rosemary ross roxanne roy ruben ruby rudy russ russell rusty ruth ryan sabrina sadie sally sam samantha samuel sandra sandy sara sarah saul scott sean seth shane shannon sharon shaun shawn sheila shelby shelly sherri sherry sheryl shirley sid sidney simon sonia sophia sophie spencer stacey stacy stan stanley stella stephanie stephen steve steven stewart stuart sue susan suzanne sybil sylvia tabitha tamara tammy tanya tara tasha taylor ted terence teresa terrance terri terry thelma theodore theresa thomas tiffany tim timothy tina todd tom tommy toni tony tonya tracey traci tracy travis trent trevor tricia trisha troy ty tyler tyrone valerie vanessa velma vera verna vernon veronica vicki vickie vicky victor victoria vince vincent viola violet virgil virginia vivian wade wallace walter wanda warren wayne wendell wendy wes wesley whitney wilbur will willard william willie wilma winifred woodrow yolanda yvonne zach zachary zane zoe".split(
-		" ",
-	),
-);
-
-/** Last names as short as an agency's letters. */
-const SHORT_LAST_NAMES: ReadonlySet<string> = new Set(
-	"coe cox day dow fox fry gee ho hu kim lam law le lee li lin liu ly may ng nix orr ott poe ray roe roy rue shy tan wu yu".split(
-		" ",
-	),
-);
-
 /** First in a street's name ("South Ridge Lane"), never in a person's. */
 const DIRECTIONS: ReadonlySet<string> = new Set([
 	"north",
@@ -290,11 +273,8 @@ export interface PassageName {
 	readonly name: string;
 	/** The passage as the name was read in it. */
 	readonly passage: string;
-	/**
-	 * The words of `name` read only from capitals, or null when the passage
-	 * writes the name in mixed case.
-	 */
-	readonly inCapitals: string | null;
+	/** Read only from words written in capitals. */
+	readonly inCapitals: boolean;
 }
 
 /**
@@ -305,96 +285,20 @@ export function namesInPassage(passage: string): readonly PassageName[] {
 	const bothWays = (text: string) => [
 		...new Set([...extractNames(text), ...extractNamesWithParticles(text)]),
 	];
-	const names = bothWays(passage);
+	const written = bothWays(passage);
 	const mixed = inMixedCase(passage);
+	const capitals = bothWays(mixed).filter((name) => !written.includes(name));
 	return [
-		...names.map((name) => ({ name, passage, inCapitals: null })),
-		...bothWays(mixed)
-			.filter((name) => !names.includes(name))
-			.map((name) => ({
-				name,
-				passage: mixed,
-				inCapitals: withoutNames(name, names),
-			})),
+		...written.map((name) => ({ name, passage, inCapitals: false })),
+		...capitals.map((name) => ({ name, passage: mixed, inCapitals: true })),
 	];
-}
-
-/**
- * `run` less any of `names` it holds, so "Ada Buren US EPA" leaves "US EPA" to
- * be read for itself.
- */
-export function withoutNames(run: string, names: readonly string[]): string {
-	return names
-		.reduce((left, name) => left.replace(` ${name} `, " "), ` ${run} `)
-		.trim();
-}
-
-/**
- * Whether `name`, read from words in capitals in `text`, is a person's and not
- * an agency's letters: no source writes the same capitals, and something shows
- * a person.
- */
-export function isPersonInCapitals({
-	name,
-	text: writtenIn,
-	ctx,
-}: {
-	name: string;
-	text: string;
-	ctx: CheckContext;
-}): boolean {
-	const afterHonorific = ["mr", "mrs", "ms", "dr"].some((honorific) =>
-		namedIn(`${honorific} ${name}`, writtenIn),
-	);
-	return (
-		name !== "" &&
-		!writtenInCapitals(name, ctx) &&
-		(afterHonorific ||
-			looksLikePerson(name) ||
-			ctx.input.sources.some(
-				({ kind, text }) => kind === "documents" && text.includes(name),
-			))
-	);
-}
-
-/**
- * Whether the words of `name` show a person: a last name on its own, a first
- * name or a particle before another word, or long words at both ends ("HORATIA
- * PALMER"). Short words that are no first name may be an agency's letters.
- */
-function looksLikePerson(name: string): boolean {
-	const words = name
-		.split(" ")
-		.map(wordOf)
-		.filter((word) => word.length > 1);
-	const [first = "", ...rest] = words;
-	const last = rest.at(-1);
-	if (last === undefined) return true;
-	const isFirstName = (word: string) =>
-		PARTICLES.has(word) ||
-		word.split("-").some((part) => FIRST_NAMES.has(part));
-	const isNameWord = (word: string) =>
-		isFirstName(word) || (word.length >= 6 && /[aeiouy]/.test(word));
-	return (
-		(isNameWord(first) && isNameWord(last)) ||
-		rest.some((next, i) => {
-			const word = words[i] ?? "";
-			// "ADA" and "IRA" are letters too, so a short word must follow as a name.
-			const followed =
-				word.length > 3 ||
-				next.length > 3 ||
-				SHORT_LAST_NAMES.has(next) ||
-				isFirstName(next);
-			return isFirstName(word) && followed;
-		})
-	);
 }
 
 /**
  * Whether the sources write every word of `name` in capitals, as they write an
  * agency's letters.
  */
-function writtenInCapitals(name: string, ctx: CheckContext): boolean {
+export function writtenInCapitals(name: string, ctx: CheckContext): boolean {
 	return name.split(" ").every((word) => {
 		const capitals = new RegExp(
 			String.raw`(?<![\p{L}\d])${word.toUpperCase().replace(/\./g, "\\.")}(?![\p{L}\d])`,
@@ -484,17 +388,12 @@ export const namesCheck: CodeCheck = {
 				.filter(
 					({ name, inCapitals }) =>
 						!isGrounded(name, ctx) &&
-						(inCapitals === null ||
-							isPersonInCapitals({ name: inCapitals, text: passage, ctx })),
+						!(inCapitals && writtenInCapitals(name, ctx)),
 				)
 				.map(({ name, passage: readIn }) => {
 					const sentence =
 						sentencesOf(readIn).find((s) => s.includes(name)) ?? readIn;
-					const asWritten = (part: string) => {
-						const at = readIn.indexOf(part);
-						return passage.slice(at, at + part.length);
-					};
-					return `"${asWritten(name)}" is in no source: "${asWritten(sentence)}"`;
+					return `"${name}" is in no source: "${sentence}"`;
 				}),
 		);
 		return { A1: failOrPass(failures) };
