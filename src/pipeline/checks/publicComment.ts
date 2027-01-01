@@ -257,28 +257,16 @@ export function standingOf(name: string, ctx: CheckContext): Standing {
  * a project or a company the section only mentions is not.
  */
 export function publicCommenters(ctx: CheckContext): readonly string[] {
-	return commentersWritten(
-		ctx,
-		(name, section) =>
-			writtenAsSpeaker(name, section) || listedAsSpeaker(name, section),
-	);
-}
-
-/**
- * The names `speaks` accepts among those each public-comment section writes,
- * less this body's officials.
- */
-function commentersWritten(
-	ctx: CheckContext,
-	speaks: (name: string, section: string) => boolean,
-): readonly string[] {
 	const speakers = commentSections(ctx).flatMap((written) => {
 		// "Mr. van Buren" is read as "Mr. Buren", a surname after an honorific.
 		const section = withoutParticles(written, [...PARTICLES]);
 		return [
 			...extractNamesWithParticles(section, ctx.officials),
 			...extractNamesWithParticles(unwrapped(section), ctx.officials),
-		].filter((name) => speaks(name, section));
+		].filter(
+			(name) =>
+				writtenAsSpeaker(name, section) || listedAsSpeaker(name, section),
+		);
 	});
 	return [...new Set(speakers)].filter(
 		(name) => standingOf(name, ctx) === "resident",
@@ -537,13 +525,11 @@ function namesOf(
 	draft: WriteUp,
 	ctx: CheckContext,
 ): { name: string; passage: string; standing: Standing }[] {
-	const speakers = publicCommenters(ctx);
-	// A name only a list gives as a speaker's is not among these.
-	const commenters = commentersWritten(ctx, writtenAsSpeaker);
+	const commenters = publicCommenters(ctx);
 	const surnames = unsharedSurnames(commenters, ctx.officials);
 	const loneSurnames = surnamesThatStandAlone(commenters, ctx);
 	const mayBeSpeaker = (name: string) =>
-		matchesAny(name, speakers) ||
+		matchesAny(name, commenters) ||
 		surnames.some((surname) => name.endsWith(` ${surname}`));
 	return passagesOf(draft).flatMap((passage) => {
 		const written = namesInPassage(passage, ctx.officials);
@@ -566,7 +552,7 @@ function namesOf(
 			...inCapitals.map((name) => ({
 				name,
 				passage: mixed,
-				standing: standingInCapitals(name, speakers, ctx),
+				standing: standingInCapitals(name, commenters, ctx),
 			})),
 			// A surname alone may be anyone's, so code cannot tell who it is.
 			...alone.map((name) => ({

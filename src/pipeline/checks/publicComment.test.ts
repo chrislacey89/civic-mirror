@@ -997,11 +997,33 @@ describe("publicCommentCheck on the second speaker in a list", () => {
 
 	it.each([
 		["Cy Palmer asked for a drain.", "fail"],
-		["The council heard about the Palmer drain.", "pass"],
+		["The council heard about the Palmer drain.", "unchecked"],
 	])("decides %j as %s", (prose, outcome) => {
 		expect(
 			publicCommentCheck.run(draftOf(prose), contextOf(minutes)).A5?.outcome,
 		).toBe(outcome);
+	});
+});
+
+describe("publicCommentCheck on a listed speaker's surname alone", () => {
+	const ctx = contextOf(
+		"Privilege of the Floor\nAda Lovelace, 12 Elm Street\nCy Palmer, 14 Oak Street\nSupervisor Comments",
+	);
+	const a5 = (prose: string) =>
+		publicCommentCheck.run(draftOf(prose), ctx).A5?.outcome;
+
+	it.each([
+		"PALMER asked for a drain.",
+		"THE PALMER DRAIN was discussed.",
+	])("leaves %j unchecked", (prose) => {
+		expect(a5(prose)).toBe("unchecked");
+	});
+
+	it.each([
+		"The Oak Street drain was discussed.",
+		"The palmer drain was discussed.",
+	])("passes %j", (prose) => {
+		expect(a5(prose)).toBe("pass");
 	});
 });
 
@@ -1045,11 +1067,17 @@ describe("publicCommentCheck on a summary with words in capitals", () => {
 		"The board hired HWC LLP and GRW PC.",
 		"The town will use INDOT CCMG money for paving.",
 		"LANTERN LANE was paved.",
-		"KEVIN PALMER presented the bid.",
 	])("passes %s", (prose) => {
 		for (const ctx of [mixed, capitals, list]) {
 			expect(a5(prose, ctx)).toBe("pass");
 		}
+	});
+
+	it("reads a surname after another first name by who spoke", () => {
+		const prose = "KEVIN PALMER presented the bid.";
+		expect(a5(prose, mixed)).toBe("pass");
+		expect(a5(prose, capitals)).toBe("pass");
+		expect(a5(prose, list)).toBe("unchecked");
 	});
 
 	it("passes an engineer the minutes name who shares a commenter's surname", () => {
