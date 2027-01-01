@@ -15,6 +15,7 @@ import {
 	publicCommenters,
 	type Standing,
 	standingOf,
+	surnamesThatStandAlone,
 	unsharedSurnames,
 } from "./publicComment.ts";
 import type { CheckContext } from "./types.ts";
@@ -479,14 +480,14 @@ function fieldReader({
 }
 
 /**
- * Each public commenter's surname that no official and not the row's vendor
- * shares. Written alone, it is a name code cannot identify.
+ * Each public commenter's surname that stands alone and that the row's vendor
+ * does not share. Written alone, it is a name code cannot identify.
  */
 function surnamesAlone(
 	vendor: string | undefined,
 	{ check, commenters }: RowContext,
 ): string[] {
-	return unsharedSurnames(commenters, check.officials).filter(
+	return surnamesThatStandAlone(commenters, check).filter(
 		(surname) => !(vendor !== undefined && namedIn(surname, vendor)),
 	);
 }

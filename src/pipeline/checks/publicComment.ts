@@ -3,6 +3,7 @@ import {
 	ATTRIBUTION,
 	extractNamesWithParticles,
 	inMixedCase,
+	NOT_A_PERSON,
 	namedIn,
 	namesInPassage,
 	onOfficialsList,
@@ -514,6 +515,7 @@ function namesOf(
 	// A name only a list gives as a speaker's is not among these.
 	const commenters = commentersWritten(ctx, writtenAsSpeaker);
 	const surnames = unsharedSurnames(commenters, ctx.officials);
+	const loneSurnames = surnamesThatStandAlone(commenters, ctx);
 	const mayBeSpeaker = (name: string) =>
 		speakers.some(
 			(speaker) => namedIn(name, speaker) || namedIn(speaker, name),
@@ -525,7 +527,11 @@ function namesOf(
 			(name) => !written.includes(name) && mayBeSpeaker(name),
 		);
 		const names = [...written, ...inCapitals];
-		const alone = surnamesAloneIn(passage, { names, commenters, surnames });
+		const alone = surnamesAloneIn(passage, {
+			names,
+			commenters,
+			surnames: loneSurnames,
+		});
 		return [
 			...written.map((name) => ({
 				name,
@@ -571,6 +577,50 @@ export function unsharedSurnames(
 	return commenters
 		.map((name) => name.slice(name.lastIndexOf(" ") + 1))
 		.filter((surname) => !onOfficialsList(surname, officials));
+}
+
+/**
+ * The unshared surnames that name someone when written alone: not those the
+ * documents write, outside public comment, in the name of a place or an
+ * organisation.
+ */
+export function surnamesThatStandAlone(
+	commenters: readonly string[],
+	{ input, officials }: CheckContext,
+): string[] {
+	const outside = input.sources
+		.filter((source) => source.kind === "documents")
+		.map(({ text }) => inMixedCase(outsidePublicComment(text)))
+		.join("\n");
+	return unsharedSurnames(commenters, officials).filter(
+		(surname) => !inPlaceOrGroupName(surname, outside),
+	);
+}
+
+/** `text` less the lines of its public-comment section. */
+function outsidePublicComment(text: string): string {
+	const section = new Set(publicCommentSection(text)?.split("\n"));
+	return text
+		.split(/\r?\n/)
+		.filter((line) => !section.has(line.trim()))
+		.join("\n");
+}
+
+/**
+ * Whether `text` writes `word` in a capitalised name that also holds a word no
+ * person's name carries: "Park Department", "City Park", "Young Farmers Club".
+ */
+function inPlaceOrGroupName(word: string, text: string): boolean {
+	const named = new RegExp(
+		String.raw`(?<![\p{L}\d'’-])(?:(?<before>\p{Lu}\p{Ll}+) )?${escaped(word)}(?![\p{L}\d'’-])(?: (?<next>\p{Lu}\p{Ll}+))?(?: (?<last>\p{Lu}\p{Ll}+))?`,
+		"gu",
+	);
+	return [...text.matchAll(named)].some((match) =>
+		Object.values(match.groups ?? {}).some((each) => {
+			const beside = each?.toLowerCase() ?? "";
+			return NOT_A_PERSON.has(beside) || STREET_WORDS.has(beside);
+		}),
+	);
 }
 
 /**

@@ -1060,3 +1060,29 @@ describe("publicCommentCheck on a summary with words in capitals", () => {
 		);
 	});
 });
+
+describe("publicCommentCheck on a surname that is also a word of a place or a group", () => {
+	const minutesWith = (outside: string) =>
+		contextOf(
+			MARKED_MINUTES.replace("Ada Lovelace,", "Ada Park,").replace(
+				"Old Business",
+				`Old Business\n${outside}`,
+			),
+		);
+	const a5Of = (prose: string, outside: string) =>
+		publicCommentCheck.run(draftOf(prose), minutesWith(outside)).A5?.outcome;
+
+	it("passes the word when the minutes write it in a department's name", () => {
+		expect(
+			a5Of("Repairs to the Park shelter.", "The Park Department mowed."),
+		).toBe("pass");
+	});
+
+	it("does not pass the surname alone when the minutes write no such name", () => {
+		expect(a5Of("Repairs for Park.", "The board met.")).toBe("unchecked");
+	});
+
+	it("still fails the commenter's full name", () => {
+		expect(a5Of("Ada Park asked.", "The Park Department mowed.")).toBe("fail");
+	});
+});

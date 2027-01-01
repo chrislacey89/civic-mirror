@@ -1293,3 +1293,54 @@ describe("the printed lines for a couple one of whom public comment names", () =
 		expect(lines).toContain("Karst and the drain");
 	});
 });
+
+describe("a commenter's surname that is also a word of a place or a group", () => {
+	const minutesWith = (surname: string, outside: string) =>
+		contextOf([
+			{
+				kind: "documents",
+				text: MINUTES.replace("Ada Lovelace,", `Ada ${surname},`).replace(
+					"Old Business",
+					`Old Business\n${outside}`,
+				),
+			},
+		]);
+	const topicsOf = (topic: string, ctx: CheckContext) =>
+		withoutResidentNames(
+			rowsOf({ budgetDiscussions: [{ topic, estimatedAmount: 500 }] }),
+			ctx,
+		).rows.budgetDiscussions.map((row) => row.topic);
+
+	it.each([
+		["Park", "The Park Department mowed.", "Park budget"],
+		["Park", "PARK DEPARTMENT", "Park maintenance and mowing"],
+		["Park", "City Park mowing was discussed.", "Park benches"],
+		["Young", "Paving on Young Road was approved.", "Young paving"],
+		["Grant", "Grant County sent a letter.", "Grant application for sidewalks"],
+	])("keeps a row about %s when the minutes write %j", (surname, outside, topic) => {
+		expect(topicsOf(topic, minutesWith(surname, outside))).toEqual([topic]);
+	});
+
+	it.each([
+		["Park", "The board met."],
+		["Park", "Ms. Park, Planning Department, reported."],
+		["Park", "Park said the road is open."],
+		["Lovelace", "The Park Department mowed."],
+	])("leaves out a row about %s alone when the minutes write %j", (surname, outside) => {
+		expect(
+			topicsOf(`Drain for ${surname}`, minutesWith(surname, outside)),
+		).toEqual([]);
+	});
+
+	it("still leaves out someone else's full name written in capitals", () => {
+		const ctx = minutesWith("Park", "The Park Department mowed.");
+
+		expect(topicsOf("DAN PARK drain", ctx)).toEqual([]);
+	});
+
+	it("still replaces the commenter's full name", () => {
+		const ctx = minutesWith("Park", "The Park Department mowed.");
+
+		expect(topicsOf("Drain by Ada Park", ctx)).toEqual(["Drain by a resident"]);
+	});
+});
