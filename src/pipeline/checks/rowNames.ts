@@ -66,18 +66,17 @@ export interface RowFinding extends RowField {
 /** What every row of a meeting is read against. */
 interface RowContext {
 	readonly check: CheckContext;
-	/** Every name public comment writes where a speaker's goes or shows speaking. */
+	/** Every name public comment writes where a speaker's goes. */
 	readonly commenters: readonly string[];
 	/** Those of them it shows speaking. Only these become "a resident". */
 	readonly speakers: readonly string[];
 }
 
 function rowContextOf(check: CheckContext): RowContext {
-	const speakers = provenSpeakers(check);
 	return {
 		check,
-		commenters: [...new Set([...publicCommenters(check), ...speakers])],
-		speakers,
+		commenters: publicCommenters(check),
+		speakers: provenSpeakers(check),
 	};
 }
 

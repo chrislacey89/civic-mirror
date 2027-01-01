@@ -391,23 +391,12 @@ function writtenAsSpeaker(name: string, section: string): boolean {
 	});
 }
 
-/** More verbs a person does, read for only where a name opens an entry or a clause. */
+/** More verbs a person does, read for only where a name opens an entry. */
 const ENTRY_SPEAKS =
-	/^ (?:also )?(?:approached the (?:[\w-]+ ){0,2}(?:[Bb]oard|[Cc]ommission|[Cc]ouncil|microphone|podium)(?= (?:about|and|on|to|with)\b|[.,;])|brought up|came forward (?:and (?:asked|said|spoke|stated)|to (?:ask|comment|say|speak|talk))|commented|complained|lives|objected|opposed|raised (?:an?|concerns?|questions?)|read (?:an?|her|his|their)|resides|shared (?:an? (?:concern|letter|story)|concerns?|her|his|their)|supported|talked|urged|voiced|wanted|wondered|would like|(?:is|was|were) (?:against|concerned|in favor|opposed|present|upset|worried))\b/;
+	/^ (?:also )?(?:brought up|commented|complained|lives|objected|opposed|raised (?:an?|concerns?|questions?)|read an?|resides|shared (?:concerns?|her|his|their)|supported|talked|urged|voiced|wanted|wondered|would like|(?:is|was|were) (?:against|concerned|in favor|opposed|present|upset|worried))\b/;
 
 /** A passive: "requested by", but not "spoke by phone". */
 const DONE_BY = /^ (?!spoke)(?:also )?\p{L}+ by\b/u;
-
-/**
- * What a place or a project may do too, so inside a paragraph it shows no one
- * speaking: "was opposed", "raised questions", "presented last year".
- */
-const THING_DOES =
-	/^ (?:also )?(?:supported|(?:is|was|were) (?:against|in favor|opposed|present)|raised|\p{L}+ (?:earlier|last|in [\p{Lu}\d]))/u;
-
-/** An aside that gives a speaker's organisation, so they may be staff. */
-const ASIDE_NAMES_BODY =
-	/^,? (?:from|of|representing|with) (?:the )?\p{Lu}(?!.*(?:Street|St|Road|Rd|Avenue|Ave|Drive|Dr|Lane|Ln|Court|Ct)\b)|\b(?:[Cc]ity|[Cc]onsultant|[Cc]ontract\p{L}*|[Cc]ouncil|[Cc]ounty|[Dd]epartment|[Dd]istrict|[Ee]ngineering|[Oo]ffice|[Ss]taff|[Ss]tate|[Tt]own|[Tt]ownship|[Uu]tilit(?:y|ies))\b/u;
 
 /** Two names read as one, as a heading and the speaker on the line below it. */
 const TWO_NAMES =
@@ -415,8 +404,8 @@ const TWO_NAMES =
 
 /**
  * Whether `section` shows `name` speaking: opening an entry with an address, an
- * honorific, "Resident" or a verb of speaking, or before such a verb anywhere
- * else.
+ * honorific, "Resident" or a verb of speaking, or right before such a verb
+ * anywhere else.
  */
 function shownSpeaking(name: string, section: string): boolean {
 	return placesOf(name, section).some((match) => {
@@ -428,13 +417,7 @@ function shownSpeaking(name: string, section: string): boolean {
 		const speaks = (rest: string) =>
 			(ATTRIBUTION.test(rest) || SPEAKS.test(rest)) && !DONE_BY.test(rest);
 		const verbNext = speaks(after.replace(BEFORE_VERB, ""));
-		if (!opensEntry(before)) {
-			return (
-				(verbNext && !PLACE_BEFORE.test(before)) ||
-				(CLAUSE_LEAD.test(before.replace(/\s+/g, " ")) &&
-					speaksInProse(name, after))
-			);
-		}
+		if (!opensEntry(before)) return verbNext && !PLACE_BEFORE.test(before);
 		const lead = before.slice(before.lastIndexOf("\n") + 1);
 		return (
 			verbNext ||
@@ -447,22 +430,6 @@ function shownSpeaking(name: string, section: string): boolean {
 			)
 		);
 	});
-}
-
-/**
- * Whether `after` shows `name`, which opens a clause inside a paragraph,
- * speaking: a verb only a person does, with or without an aside before it.
- */
-function speaksInProse(name: string, after: string): boolean {
-	if (NOT_SPEAKER_ENDINGS.has(lastWordOf(name))) return false;
-	const aside = ASIDE.exec(after)?.[0] ?? "";
-	if (aside === "," || ASIDE_NAMES_BODY.test(aside)) return false;
-	const rest = after.slice(aside.length);
-	return (
-		(ATTRIBUTION.test(rest) || SPEAKS.test(rest) || ENTRY_SPEAKS.test(rest)) &&
-		!DONE_BY.test(rest) &&
-		!THING_DOES.test(rest)
-	);
 }
 
 /**
@@ -483,20 +450,6 @@ const NOT_OFFICES: ReadonlySet<string> = new Set(
 	"applicant coach contractor developer dr mr mrs ms owner petitioner representative resident rev reverend teacher".split(
 		" ",
 	),
-);
-
-/**
- * What stands before a name that opens a clause: the end of a sentence or
- * ", and", then perhaps "Later," another name and "and", or "Resident". A short
- * capitalised word with a full stop ("Pres.") may be a title, so it ends none.
- */
-const CLAUSE_LEAD = new RegExp(
-	String.raw`(?:(?<!(?<!\p{L})\p{Lu}\p{Ll}{1,4})\.["”)]? |[!?;]["”)]? |, (?:and|but) )(?:(?:[Aa]lso|[Ff]inally|[Ll]ater|[Nn]ext|[Tt]hen),? )?(?:(?:\p{Lu}[\p{L}.'’-]* ){1,3}(?:and|&) )?(?:(?:${[
-		...NOT_OFFICES,
-	]
-		.flatMap((title) => [title, title.charAt(0).toUpperCase() + title.slice(1)])
-		.join("|")})\.? )?$`,
-	"u",
 );
 
 const OFFICE = `(?:${[...TITLES]
@@ -562,7 +515,7 @@ const ENTRY_END = String.raw`\.?\)?(?:,? ${ADDRESS_WORD})*[,;]?(?:$| ?[-–—:]
  * they came with, or an aside between commas or brackets.
  */
 const ASIDE = new RegExp(
-	String.raw`^${SUFFIX}(?:,? (?:and|&|at|from|of|representing|with) (?:the )?(?:(?:her|his|their) \p{Ll}+|${CAPITALISED})| from the public| on \d+ ${CAPITALISED}(?! (?:is|was|were) )|, ${CAPITALISED}(?= (?:and|&) )|, [^,:;]{1,60},| \([^)]{1,60}\))*,?(?: who)?`,
+	String.raw`^${SUFFIX}(?:,? (?:and|&|at|from|of|representing|with) (?:the )?(?:(?:her|his|their) \p{Ll}+|${CAPITALISED})|, ${CAPITALISED}(?= (?:and|&) )|, [^,:;]{1,60},| \([^)]{1,60}\))*,?(?: who)?`,
 	"u",
 );
 
