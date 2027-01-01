@@ -274,8 +274,8 @@ function commentersWritten(
 		// "Mr. van Buren" is read as "Mr. Buren", a surname after an honorific.
 		const section = withoutParticles(written, [...PARTICLES]);
 		return [
-			...extractNamesWithParticles(section),
-			...extractNamesWithParticles(unwrapped(section)),
+			...extractNamesWithParticles(section, ctx.officials),
+			...extractNamesWithParticles(unwrapped(section), ctx.officials),
 		].filter((name) => speaks(name, section));
 	});
 	return [...new Set(speakers)].filter(
@@ -505,9 +505,9 @@ function namesOf(
 		matchesAny(name, speakers) ||
 		surnames.some((surname) => name.endsWith(` ${surname}`));
 	return passagesOf(draft).flatMap((passage) => {
-		const written = namesInPassage(passage);
+		const written = namesInPassage(passage, ctx.officials);
 		const mixed = inMixedCase(passage);
-		const inCapitals = namesInPassage(mixed).filter(
+		const inCapitals = namesInPassage(mixed, ctx.officials).filter(
 			(name) => !written.includes(name) && mayBeSpeaker(name),
 		);
 		const names = [...written, ...inCapitals];

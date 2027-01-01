@@ -1125,3 +1125,35 @@ describe("publicCommentCheck evidence for a name in capitals that does not fail"
 		);
 	});
 });
+
+describe("publicCommentCheck on an official's name followed by a record word", () => {
+	const officials: Official[] = [
+		{
+			name: "Bo Reed",
+			role: "Manager",
+			variants: [],
+			served: { from: "2025-01-01", to: null },
+		},
+	];
+	const a5Of = (comment: string, prose: string) =>
+		publicCommentCheck.run(
+			draftOf(prose),
+			contextOf(
+				`Privilege of the Floor\n${comment}\nSupervisor Comments`,
+				officials,
+			),
+		).A5?.outcome;
+
+	it.each([
+		"The council reviewed Bo Reed Training, a new course.",
+		"BO REED TRAINING was reviewed.",
+	])("passes %j when public comment asks about it", (prose) => {
+		expect(
+			a5Of("Ada Lovelace asked about Bo Reed Training, a new course.", prose),
+		).toBe("pass");
+	});
+
+	it("still fails a speaker whose surname is a record word", () => {
+		expect(a5Of("Mary Ann Lease asked.", "Mary Ann Lease asked.")).toBe("fail");
+	});
+});

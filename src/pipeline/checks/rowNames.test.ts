@@ -1255,6 +1255,23 @@ describe("withoutResidentNames on an official's name followed by a record word",
 
 		expect(rows.budgetDiscussions).toEqual([{ topic: "Pay" }]);
 	});
+
+	it("leaves a ledger row alone when public comment opens with the official's name and a record word", () => {
+		const minutes =
+			"Privilege of the Floor\nBo Reed Training: Ada Lovelace asked about it.\nSupervisor Comments";
+		const given = rowsOf({
+			ledger: [
+				ledgerRow({ description: "Stipend for Bo Reed Training, $300." }),
+			],
+		});
+
+		expect(
+			withoutResidentNames(
+				given,
+				contextOf([{ kind: "documents", text: minutes }], ctx.officials),
+			),
+		).toEqual({ rows: given, notes: [] });
+	});
 });
 
 describe("the printed lines for a couple one of whom public comment names", () => {
