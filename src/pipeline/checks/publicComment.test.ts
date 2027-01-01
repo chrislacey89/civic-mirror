@@ -1082,6 +1082,23 @@ describe("publicCommentCheck on a surname that is also a word of a place or a gr
 		expect(a5Of("Repairs for Park.", "The board met.")).toBe("unchecked");
 	});
 
+	it.each([
+		"The Ada Park Annexation was tabled.",
+		"Ada Park Easement Agreement",
+		"ADA B. PARK FENCE PERMIT",
+	])("does not pass the surname alone when the minutes write %j", (outside) => {
+		expect(a5Of("Repairs for Park.", outside)).toBe("unchecked");
+	});
+
+	it("passes the word when a department's name stands beside the commenter's full name", () => {
+		expect(
+			a5Of(
+				"Repairs to the Park shelter.",
+				"Ada Park Easement\nThe Park Department mowed.",
+			),
+		).toBe("pass");
+	});
+
 	it("still fails the commenter's full name", () => {
 		expect(a5Of("Ada Park asked.", "The Park Department mowed.")).toBe("fail");
 	});

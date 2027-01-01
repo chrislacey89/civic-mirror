@@ -1347,6 +1347,7 @@ describe("a commenter's surname that is also a word of a place or a group", () =
 		["Park", "Ms. Park, Planning Department, reported."],
 		["Park", "Park said the road is open."],
 		["Lovelace", "The Park Department mowed."],
+		["Park", "Ada Park Easement Agreement"],
 	])("leaves out a row about %s alone when the minutes write %j", (surname, outside) => {
 		expect(
 			topicsOf(`Drain for ${surname}`, minutesWith(surname, outside)),

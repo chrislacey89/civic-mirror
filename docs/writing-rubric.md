@@ -105,7 +105,8 @@ their text for scoring.
   there is one code cannot identify. So is a commenter's surname written alone,
   unless an official or the ledger row's vendor shares it, or the documents
   write it outside public comment in the name of a place or an organisation
-  ("Park Department"). A name written in
+  ("Park Department"); a commenter's full name before such a word does not
+  count. A name written in
   capitals is read only when it is a commenter's or has a commenter's surname;
   any other words in capitals are left as they are and not listed.
 

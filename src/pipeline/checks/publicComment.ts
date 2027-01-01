@@ -566,7 +566,8 @@ export function unsharedSurnames(
 /**
  * The unshared surnames that name someone when written alone: not those the
  * documents write, outside public comment, in the name of a place or an
- * organisation.
+ * organisation. A commenter's full name there is the person, and no part of
+ * such a name.
  */
 export function surnamesThatStandAlone(
 	commenters: readonly string[],
@@ -576,9 +577,26 @@ export function surnamesThatStandAlone(
 		.filter((source) => source.kind === "documents")
 		.map(({ text }) => inMixedCase(outsidePublicComment(text)))
 		.join("\n");
+	const unnamed = withoutFullNames(outside, commenters);
 	return unsharedSurnames(commenters, officials).filter(
-		(surname) => !inPlaceOrGroupName(surname, outside),
+		(surname) => !inPlaceOrGroupName(surname, unnamed),
 	);
+}
+
+/**
+ * `text` with a comma for each full name among `names`, with or without a
+ * middle initial, so the words on either side stay apart.
+ */
+function withoutFullNames(text: string, names: readonly string[]): string {
+	return names
+		.filter((name) => name.includes(" "))
+		.reduce((left, name) => {
+			const written = name
+				.split(" ")
+				.map(escaped)
+				.join(String.raw`\s+(?:\p{Lu}\.\s+)?`);
+			return left.replace(wholeWords(written, "giu"), ",");
+		}, text);
 }
 
 /** `text` less the lines of its public-comment section. */
