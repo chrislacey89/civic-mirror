@@ -1398,3 +1398,34 @@ describe("the printed lines for a commenter with a hyphenated surname", () => {
 		expect(lines).toContain('"Smithson and [name] report"');
 	});
 });
+
+describe("the printed lines for a name in capitals public comment does not give", () => {
+	const ctx = contextOf(undefined, [
+		{
+			name: "Grace Hopper",
+			variants: [],
+			role: "Council member",
+			served: { from: "2020-01-01", to: null },
+		},
+	]);
+	const printed = (description: string) =>
+		cleaned({ ledger: [ledgerRow({ description })] }, ctx);
+
+	it("blanks it, and publishes it as written", () => {
+		const { rows, lines } = printed("Refund to Ada Lovelace and CY PALMER.");
+
+		expect(rows.ledger[0]?.description).toBe(
+			"Refund to a resident and CY PALMER.",
+		);
+		expect(lines).toContain('"Refund to [name] and [name]."');
+	});
+
+	it.each([
+		"GRACE HOPPER",
+		"MAYOR GRACE HOPPER PRESENT",
+	])("prints a listed official written as %s", (official) => {
+		const { lines } = printed(`Ada Lovelace paid. ${official}.`);
+
+		expect(lines).toContain(official);
+	});
+});

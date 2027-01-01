@@ -1103,3 +1103,25 @@ describe("publicCommentCheck on a surname that is also a word of a place or a gr
 		expect(a5Of("Ada Park asked.", "The Park Department mowed.")).toBe("fail");
 	});
 });
+
+describe("publicCommentCheck evidence for a name in capitals that does not fail", () => {
+	const ctx = contextOf(
+		"Privilege of the Floor\nAda Lovelace asked about flooding.\nSupervisor Comments",
+	);
+	const evidence = (prose: string) => {
+		const verdict = publicCommentCheck.run(draftOf(prose), ctx).A5;
+		return verdict?.outcome === "fail" ? verdict.evidence : "";
+	};
+
+	it("blanks it", () => {
+		expect(evidence("ADA LOVELACE and CY PALMER asked for a drain.")).toContain(
+			'"[name] and [name] asked for a drain."',
+		);
+	});
+
+	it("keeps words in capitals that are no one's name", () => {
+		expect(evidence("Ada Lovelace asked about the MVH FUND.")).toContain(
+			"the MVH FUND",
+		);
+	});
+});

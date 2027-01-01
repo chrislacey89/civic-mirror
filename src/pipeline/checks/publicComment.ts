@@ -675,17 +675,42 @@ export function unresolvedNames(
 }
 
 /**
- * Every name A5's evidence blanks: the draft's flagged names, the meeting's
- * public commenters, and the first names that public comment or the draft
- * pairs with any of them.
+ * The names `text` writes in capitals, whoever they are, less the listed
+ * officials. Only printed lines blank these. An agency's letters may be among
+ * them.
+ */
+export function namesInCapitalsToBlank(
+	text: string,
+	officials: CheckContext["officials"],
+): readonly string[] {
+	const unlisted = withoutFullNames(
+		text,
+		officials.flatMap(({ name, variants }) => [name, ...variants]),
+	);
+	return extractNamesWithParticles(inMixedCase(unlisted), officials).filter(
+		(name) =>
+			!onOfficialsList(name, officials) &&
+			wholeWords(namePattern(name.toUpperCase()), "u").test(unlisted),
+	);
+}
+
+/**
+ * Every name A5's evidence blanks: the draft's flagged names and those in
+ * capitals, the meeting's public commenters, and the first names that public
+ * comment or the draft pairs with any of them.
  */
 function namesToBlank(
 	flagged: readonly string[],
 	draft: WriteUp,
 	ctx: CheckContext,
 ): readonly string[] {
-	const names = [...flagged, ...publicCommenters(ctx)];
-	const texts = [...commentSections(ctx), ...passagesOf(draft)];
+	const passages = passagesOf(draft);
+	const names = [
+		...flagged,
+		...publicCommenters(ctx),
+		...passages.flatMap((text) => namesInCapitalsToBlank(text, ctx.officials)),
+	];
+	const texts = [...commentSections(ctx), ...passages.map(inMixedCase)];
 	return [
 		...names,
 		...names.flatMap((name) =>

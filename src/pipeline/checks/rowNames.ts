@@ -17,6 +17,7 @@ import { type RedactedEvidence, redactedEvidence } from "./prePublish.ts";
 import {
 	blankNames,
 	firstNamesPairedIn,
+	namesInCapitalsToBlank,
 	pairedFirstNames,
 	publicCommenters,
 	type Standing,
@@ -418,16 +419,20 @@ function fieldReader({
 	const pairedWith = (names: readonly string[]) =>
 		names.flatMap((name) => pairedFirstNames(name, ctx.check));
 	const toLeaveNone = [...replaceable, ...pairedWith(replaceable)];
-	// What is printed blanks more: the first names paired with anyone uncleared,
-	// by public comment or by the row itself.
+	// What is printed blanks more: every name in capitals, and the first names
+	// paired with anyone uncleared, by public comment or by the row itself.
 	const rowTexts = texts.flatMap((text) =>
 		text === undefined ? [] : [inMixedCase(text)],
 	);
+	const inCapitals = texts.flatMap((text) =>
+		text === undefined ? [] : namesInCapitalsToBlank(text, ctx.check.officials),
+	);
 	const toBlank = [
 		...uncleared,
+		...inCapitals,
 		...ctx.commenters,
 		...pairedWith(uncleared),
-		...uncleared.flatMap((name) =>
+		...[...uncleared, ...inCapitals].flatMap((name) =>
 			firstNamesPairedIn({
 				name,
 				texts: rowTexts,
