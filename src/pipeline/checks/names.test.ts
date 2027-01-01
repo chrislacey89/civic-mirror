@@ -521,3 +521,33 @@ describe("namesCheck on capitals no source writes", () => {
 		});
 	});
 });
+
+describe("a name on the officials list followed by a record word", () => {
+	const officials: Official[] = [
+		{
+			name: "Bo Reed",
+			role: "Manager",
+			variants: [],
+			served: { from: "2025-01-01", to: null },
+		},
+	];
+	const a1 = (prose: string) =>
+		namesCheck.run(draftOf(prose), {
+			...contextOf([{ kind: "documents", text: "A course was read." }]),
+			officials,
+		}).A1;
+
+	it.each([
+		"The council reviewed Bo Reed Training, a $300 course.",
+		"Bo Reed Payroll: raised to $300.",
+	])("is read as the official in %j", (prose) => {
+		expect(a1(prose)?.outcome).toBe("pass");
+	});
+
+	it("keeps the record word of a speaker who is not on the list", () => {
+		expect(a1("The council heard Mary Ann Lease, 14 Elm Street.")).toEqual({
+			outcome: "fail",
+			evidence: expect.stringContaining('"Mary Ann Lease" is in no source'),
+		});
+	});
+});

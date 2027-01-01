@@ -1196,3 +1196,42 @@ describe("withoutResidentNames on capitals beside a known commenter", () => {
 		);
 	});
 });
+
+describe("withoutResidentNames on an official's name followed by a record word", () => {
+	const ctx = contextOf(undefined, [
+		{
+			name: "Bo Reed",
+			role: "Manager",
+			variants: [],
+			served: { from: "2025-01-01", to: null },
+		},
+	]);
+
+	it.each([
+		"Stipend for Bo Reed Training, $300.",
+		"Bo Reed Payroll: raised to $300.",
+	])("leaves %j alone and lists nothing", (text) => {
+		const given = rowsOf({
+			ledger: [ledgerRow({ description: text })],
+			budgetDiscussions: [{ topic: "Pay", notes: text }],
+		});
+
+		expect(withoutResidentNames(given, ctx)).toEqual({
+			rows: given,
+			notes: [],
+		});
+	});
+
+	it("still leaves out notes naming a speaker who is not on the list", () => {
+		const { rows } = withoutResidentNames(
+			rowsOf({
+				budgetDiscussions: [
+					{ topic: "Pay", notes: "Mary Ann Lease, 14 Elm Street, asked." },
+				],
+			}),
+			ctx,
+		);
+
+		expect(rows.budgetDiscussions).toEqual([{ topic: "Pay" }]);
+	});
+});

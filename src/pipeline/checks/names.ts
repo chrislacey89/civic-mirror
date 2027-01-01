@@ -137,16 +137,19 @@ function wordOf(word: string): string {
 /**
  * The name in a capitalised run, as the run writes it, or null if it has none.
  * `after` is the text following the run. With `keepsSpeakerSurname`, a record
- * word ending a speaker's full name stays in it: it may be the surname.
+ * word ending a speaker's full name stays in it, since it may be the surname,
+ * unless the name without it is on `officials`.
  */
 function nameIn({
 	run,
 	after,
 	keepsSpeakerSurname,
+	officials,
 }: {
 	run: string;
 	after: string;
 	keepsSpeakerSurname: boolean;
+	officials: readonly Official[];
 }): string | null {
 	const words = run.replace(/['’]s$/, "").split(" ");
 	const lastTitle = words
@@ -189,10 +192,11 @@ function nameIn({
 	const person = withoutRecordWords(rest);
 	if (person.length === 0) return null;
 	if (isFullName(person)) {
+		const trimmed = person.join(" ");
 		const speaks = ATTRIBUTION.test(after) || SPEAKER_MARK.test(after);
-		return keepsSpeakerSurname && speaks
+		return keepsSpeakerSurname && speaks && !onOfficialsList(trimmed, officials)
 			? rest.slice(rest.indexOf(person[0] ?? "")).join(" ")
-			: person.join(" ");
+			: trimmed;
 	}
 	const lastNameAlone =
 		rest.length === 1 && (lastTitle !== -1 || ATTRIBUTION.test(after));
@@ -231,19 +235,25 @@ export function extractNames(text: string): readonly string[] {
 		text,
 		runs: CAPITALISED_RUN,
 		keepsSpeakerSurname: false,
+		officials: [],
 	});
 }
 
 /**
  * `extractNames`, with a surname's particles kept in the name ("Ada van
  * Buren"), for reading the public commenters and the rows. A speaker's name
- * also keeps a record word that ends it ("Mary Ann Lease asked").
+ * also keeps a record word that ends it ("Mary Ann Lease asked"), except after
+ * the name of one of `officials`.
  */
-export function extractNamesWithParticles(text: string): readonly string[] {
+export function extractNamesWithParticles(
+	text: string,
+	officials: readonly Official[] = [],
+): readonly string[] {
 	return namesInRuns({
 		text,
 		runs: RUN_WITH_PARTICLES,
 		keepsSpeakerSurname: true,
+		officials,
 	});
 }
 
@@ -251,10 +261,12 @@ function namesInRuns({
 	text,
 	runs,
 	keepsSpeakerSurname,
+	officials,
 }: {
 	text: string;
 	runs: RegExp;
 	keepsSpeakerSurname: boolean;
+	officials: readonly Official[];
 }): readonly string[] {
 	const names = [...text.matchAll(runs)].flatMap((match) => {
 		const end = match.index + match[0].length;
@@ -262,6 +274,7 @@ function namesInRuns({
 			run: match[0],
 			after: text.slice(end, end + 20),
 			keepsSpeakerSurname,
+			officials,
 		});
 		return name === null ? [] : [name];
 	});
@@ -272,11 +285,14 @@ function namesInRuns({
  * Every name a summary passage writes: as `extractNames` reads it, and with a
  * surname's particles kept.
  */
-export function namesInPassage(passage: string): readonly string[] {
+export function namesInPassage(
+	passage: string,
+	officials: readonly Official[] = [],
+): readonly string[] {
 	return [
 		...new Set([
 			...extractNames(passage),
-			...extractNamesWithParticles(passage),
+			...extractNamesWithParticles(passage, officials),
 		]),
 	];
 }
@@ -370,7 +386,7 @@ export const namesCheck: CodeCheck = {
 	owns: ["A1"],
 	run: (draft, ctx) => {
 		const failures = passagesOf(draft).flatMap((passage) =>
-			namesInPassage(passage)
+			namesInPassage(passage, ctx.officials)
 				.filter((name) => !isGrounded(name, ctx))
 				.map((name) => {
 					const sentence =

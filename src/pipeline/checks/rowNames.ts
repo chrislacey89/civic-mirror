@@ -505,7 +505,7 @@ function peopleIn(text: string, ctx: RowContext): string[] {
 			name.includes(" ") &&
 			(writtenIn(name, text) || writtenIn(name.toUpperCase(), text)),
 	);
-	const others = extractNamesWithParticles(text).filter(
+	const others = extractNamesWithParticles(text, ctx.check.officials).filter(
 		(run) => !known.some((name) => writtenIn(name, run)),
 	);
 	const capitals = namesInCapitals(text, ctx).filter(
@@ -522,9 +522,10 @@ function namesInCapitals(
 	text: string,
 	{ check, commenters }: RowContext,
 ): string[] {
-	const written = extractNamesWithParticles(text);
+	const written = extractNamesWithParticles(text, check.officials);
 	const surnames = unsharedSurnames(commenters, check.officials);
-	return extractNamesWithParticles(inMixedCase(text)).filter(
+	const mixed = inMixedCase(text);
+	return extractNamesWithParticles(mixed, check.officials).filter(
 		(name) =>
 			!written.includes(name) &&
 			(commenters.some(
