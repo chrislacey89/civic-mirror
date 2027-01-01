@@ -926,6 +926,27 @@ describe("withoutResidentNames on a resident written with initials", () => {
 			"Heard at 7 p.m. A resident and a resident.",
 		);
 	});
+
+	it("keeps a time of day and a street's compass point before the name", () => {
+		expect(description("Heard at 7:00 P.M. Ada Lovelace asked.")).toBe(
+			"Heard at 7:00 P.M. A resident asked.",
+		);
+		expect(description("Heard at 9 A.M. Ms. Lovelace and Ada Lovelace.")).toBe(
+			"Heard at 9 A.M. A resident and a resident.",
+		);
+		expect(description("12 Main St. N.W. Ada Lovelace asked.")).toBe(
+			"12 Main St. N.W. A resident asked.",
+		);
+	});
+
+	it("replaces the same letters where they are initials", () => {
+		expect(description("Easement from A. M. Lovelace and Ms. Lovelace.")).toBe(
+			"Easement from a resident and a resident.",
+		);
+		expect(description("Lot 4 N. W. Lovelace and Ms. Lovelace.")).toBe(
+			"Lot 4 a resident and a resident.",
+		);
+	});
 });
 
 describe("withoutResidentNames on a name written only in capitals", () => {

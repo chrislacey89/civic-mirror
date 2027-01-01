@@ -579,6 +579,12 @@ interface People {
  */
 const BEFORE_NAME = String.raw`(?:(?:an?|the)\s+)?(?:resident\s+)?(?:(?:mr|mrs|ms|dr|rev)\.?\s+)?(?<initials>(?:\p{L}\.\s*)*)`;
 const AFTER_NAME = String.raw`(?:,?\s+(?:jr|sr)\b\.?|\s+(?:ii|iii|iv)\b)?`;
+/**
+ * Text up to the last abbreviation that is no one's initial: a lowercase one,
+ * the time of day after a number, or a street's compass point.
+ */
+const UP_TO_ABBREVIATION =
+	/^.*(?:\p{Ll}\.|(?<=\d\s*)[AP]\.\s*M\.|(?<=\b(?:St|Street|Ave|Avenue|Rd|Road)\.?\s+)[NS]\.\s*[EW]\.)\s*/su;
 
 /**
  * `text` with each resident written as "a resident". Every name is matched in
@@ -602,10 +608,11 @@ function replaceResidents(text: string, { residents, others }: People): string {
 				: name === written || name.toUpperCase() === written,
 		);
 		if (!isResident) return match;
-		// An initial is a capital: "p.m." before a name stays.
-		const kept =
-			String(rest.at(-1).initials).match(/^.*\p{Ll}\.\s*/su)?.[0] ?? "";
-		const before = text.slice(0, rest.at(-3)) + kept;
+		const start = Number(rest.at(-3));
+		const upToName = text.slice(0, start) + String(rest.at(-1).initials);
+		// What of the initials is an abbreviation stays.
+		const kept = upToName.match(UP_TO_ABBREVIATION)?.[0].slice(start) ?? "";
+		const before = text.slice(0, start) + kept;
 		const opens = /(?:^|[.!?]\s+)["“(]?$/.test(before);
 		return `${kept}${opens ? "A resident" : "a resident"}`;
 	});
