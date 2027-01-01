@@ -5,6 +5,7 @@ import {
 	namedIn,
 	namePattern,
 	opensWithSpeaking,
+	PERSON_VERBS,
 	surnameOf,
 	wholeWords,
 } from "./nameMatch.ts";
@@ -434,7 +435,7 @@ const ADDRESS_ENDS_ENTRY = new RegExp(`^${SUFFIX}${ADDRESS}${ENTRY_END}`, "u");
 
 /** A dash or a colon, then a verb only a person does: " - asked about". */
 const DASH_THEN_SPEAKS = new RegExp(
-	String.raw`^${SUFFIX}(?: [-–—]|:) (?:[Aa]sked|[Ss]aid|[Ss]tated|[Ss]poke|[Ii]nquired|[Ee]xpressed|[Tt]hanked|[Tt]old)\b(?! by\b)`,
+	String.raw`^${SUFFIX}(?: [-–—]|:) ${PERSON_VERBS}(?! by\b)`,
 	"u",
 );
 

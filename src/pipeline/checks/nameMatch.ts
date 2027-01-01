@@ -9,6 +9,9 @@ export const ATTRIBUTION =
 /** Verbs of speaking that are not among the attribution verbs. */
 const SPEAKS = /^ (?:also )?(?:spoke|addressed|inquired)\b/;
 
+/** A regular expression's source for the verbs only a person does. */
+export const PERSON_VERBS = String.raw`(?:[Aa]sked|[Ss]aid|[Ss]tated|[Ss]poke|[Ii]nquired|[Ee]xpressed|[Tt]hanked|[Tt]old)\b`;
+
 /** Whether `after`, the text following a name, opens with a verb of speaking. */
 export function opensWithSpeaking(after: string): boolean {
 	return ATTRIBUTION.test(after) || SPEAKS.test(after);

@@ -89,3 +89,25 @@ describe("officialCandidates on a name some meetings cut at a record word", () =
 		]);
 	});
 });
+
+describe("officialCandidates on a name with an initial", () => {
+	const rolesOf = (text: string) =>
+		officialCandidates(
+			[meeting("2025-01-13", `Ada B. Lovelace reported. ${text}`)],
+			1,
+		).find(({ name }) => name === "Ada B. Lovelace")?.roles;
+
+	it.each([
+		"Town Clerk Ada B. Lovelace reported.",
+		"Ada B. Lovelace, Town Clerk, reported.",
+	])("lists the role beside it in %j", (text) => {
+		expect(rolesOf(text)).toEqual(["Town Clerk"]);
+	});
+
+	it.each([
+		"Town Clerk Ada Bo Lovelace reported.",
+		"Ada Bo Lovelace, Town Clerk, reported.",
+	])("leaves another person's role in %j", (text) => {
+		expect(rolesOf(text)).toEqual([]);
+	});
+});

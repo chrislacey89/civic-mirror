@@ -4,6 +4,7 @@ import { config } from "dotenv";
 import { drizzle } from "drizzle-orm/libsql";
 import { Effect } from "effect";
 import * as schema from "#/db/schema.ts";
+import { escaped, surnameOf } from "#/pipeline/checks/nameMatch.ts";
 import {
 	extractNamesWithParticles,
 	RECORD_WORDS,
@@ -39,8 +40,8 @@ const ROLE = String.raw`[A-Z][a-z-]+(?: [A-Z][a-z-]+){0,3}`;
 
 /** The roles `text` prints beside `name`: "Town Manager X", "X, Town Manager". */
 function rolesBeside(name: string, text: string): string[] {
-	const before = new RegExp(String.raw`(${ROLE}) ${name}`, "g");
-	const after = new RegExp(String.raw`${name}, (${ROLE})`, "g");
+	const before = new RegExp(String.raw`(${ROLE}) ${escaped(name)}`, "g");
+	const after = new RegExp(String.raw`${escaped(name)}, (${ROLE})`, "g");
 	return [...text.matchAll(before), ...text.matchAll(after)].flatMap((match) =>
 		match[1] === undefined ? [] : [match[1]],
 	);
@@ -54,9 +55,7 @@ function officialCandidates(
 	const ordered = [...minutes].sort((a, b) => a.date.localeCompare(b.date));
 	const endingInRecordWord = [
 		...new Set(ordered.flatMap(({ text }) => extractNamesWithParticles(text))),
-	].filter((name) =>
-		RECORD_WORDS.has(name.split(" ").at(-1)?.toLowerCase() ?? ""),
-	);
+	].filter((name) => RECORD_WORDS.has(surnameOf(name).toLowerCase()));
 	const seen = new Map<string, string[]>();
 	for (const { date, text } of ordered) {
 		for (const name of fullNamesIn(text, endingInRecordWord)) {
@@ -86,7 +85,7 @@ function fullNamesIn(text: string, longer: readonly string[]): string[] {
 		(rest, name) =>
 			rest.replace(
 				new RegExp(
-					String.raw`(?<![\p{L}\d'’-])${name}(?:['’]s)?(?![\p{L}\d'’-]| \p{Lu})`,
+					String.raw`(?<![\p{L}\d'’-])${escaped(name)}(?:['’]s)?(?![\p{L}\d'’-]| \p{Lu})`,
 					"gu",
 				),
 				"$&:",
