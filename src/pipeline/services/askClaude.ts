@@ -8,7 +8,7 @@ import { LlmError } from "#/pipeline/errors.ts";
 /** One question for a Claude model, answered in the shape of `schema`. */
 export interface ClaudeAsk<A, E extends Record<string, unknown>> {
 	/** What the call is for, as a warning names it. */
-	readonly role: "ledger" | "writer" | "judge";
+	readonly role: "ledger" | "writer" | "judge" | "labeller";
 	readonly modelId: string;
 	readonly settings: ClaudeSettings;
 	readonly system: string;

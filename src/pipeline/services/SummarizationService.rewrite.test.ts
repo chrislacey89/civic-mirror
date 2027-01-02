@@ -1,5 +1,6 @@
 import { Effect, Schedule } from "effect";
 import { describe, expect, it } from "vitest";
+import { LABELS_NOTHING } from "#/pipeline/checks/test-outcomes.ts";
 import type { WrittenDraft } from "#/pipeline/checks/types.ts";
 import {
 	type SummarizationOutput,
@@ -55,6 +56,7 @@ function rewriteWith(writeFn: SummarizationWriteFn, roundCap = 1) {
 		}).pipe(
 			Effect.provide(
 				SummarizationServiceLive({
+					labelFn: LABELS_NOTHING,
 					model: "gemini-2.5-flash",
 					roundCap,
 					callRetry: Schedule.recurs(0),

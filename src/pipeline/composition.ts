@@ -16,6 +16,10 @@ import { FinalsiteScraperLive } from "#/pipeline/services/FinalsiteScraper.ts";
 import { createGeminiDramaDetector } from "#/pipeline/services/GeminiDramaDetector.ts";
 import { createGeminiMeetingMatcher } from "#/pipeline/services/GeminiMeetingMatcher.ts";
 import {
+	createKindLabeller,
+	KIND_MODEL_ID,
+} from "#/pipeline/services/KindLabeller.ts";
+import {
 	createLlmJudge,
 	JUDGE_MODEL_ID,
 } from "#/pipeline/services/LlmJudge.ts";
@@ -261,6 +265,8 @@ function buildProductionLayers(input: BuildLayersInput) {
 		model: summaryModel,
 		generateFn: createLlmSummarizer({ modelId: summaryModel }),
 		writeFn: createLlmWriter({ modelId: summaryModel }),
+		// Like the judge, the labeller runs the model its prompt was tested with.
+		labelFn: createKindLabeller({ modelId: KIND_MODEL_ID }),
 		roundCap: DEFAULT_ROUND_CAP,
 		// The judge runs the model it was calibrated with, whatever the writer runs.
 		judge: createLlmJudge({ modelId: JUDGE_MODEL_ID }),

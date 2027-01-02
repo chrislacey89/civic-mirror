@@ -86,6 +86,8 @@ const layers = Layer.mergeAll(
 		model: modelId,
 		generateFn: createLlmSummarizer({ modelId }),
 		writeFn: createLlmWriter({ modelId }),
+		// Kinds are not compared here, so no labelling call is paid for.
+		labelFn: async ({ rows }) => rows.map(() => null),
 	}),
 );
 

@@ -6,6 +6,7 @@ import {
 } from "#/db/queries.ts";
 import * as schema from "#/db/schema.ts";
 import type { ScoredDramaCategory } from "#/lib/drama-levels.ts";
+import type { DecisionLabel } from "#/lib/money-kind.ts";
 import type { RedactedEvidence } from "#/pipeline/checks/prePublish.ts";
 import type { RowNote } from "#/pipeline/checks/rowNames.ts";
 import { PUBLISHED, summarized } from "#/pipeline/checks/test-outcomes.ts";
@@ -5321,7 +5322,7 @@ describe("a summary held by the pre-publish check", () => {
 	});
 });
 
-describe("names found in a stored meeting's rows", () => {
+describe("what is reported of a stored meeting's rows", () => {
 	const DATE = "2025-05-27";
 	const VIDEO: YouTubeVideo = {
 		videoId: "council",
@@ -5336,11 +5337,28 @@ describe("names found in a stored meeting's rows", () => {
 		action: "replaced",
 		quote: "[name] asked about flooding." as RedactedEvidence,
 	};
-	const summaryWith = (rowNotes: readonly RowNote[]) =>
+	const decision = (title: string, label: DecisionLabel | null) => ({
+		title,
+		description: "Approved.",
+		amount: 9000,
+		originalAmount: "$9,000",
+		status: "approved" as const,
+		confidence: 0.9,
+		isRecurring: false,
+		label,
+	});
+	const SPENDING: DecisionLabel = {
+		moneyKind: "spending",
+		amountIsRate: false,
+	};
+	const summaryWith = (
+		rowNotes: readonly RowNote[],
+		fiscalDecisions: ReturnType<typeof decision>[] = [],
+	) =>
 		summarized({
 			highlights: ["Council approves paving bid"],
 			prose: "The council approved the paving bid.",
-			fiscalDecisions: [],
+			fiscalDecisions,
 			budgetDiscussions: [],
 			sourceDisagreements: [],
 			model: "stub-model",
@@ -5447,7 +5465,7 @@ describe("names found in a stored meeting's rows", () => {
 	async function alertsFrom(
 		source: object,
 		stubs: Partial<StubConfig>,
-		rowNotes: readonly RowNote[],
+		summarizationResult: SummarizationResult,
 	) {
 		const log = emptyCallLog();
 		await Effect.runPromise(
@@ -5466,20 +5484,24 @@ describe("names found in a stored meeting's rows", () => {
 				Effect.provide(
 					buildStubLayers({
 						log,
-						summarizationResult: summaryWith(rowNotes),
+						summarizationResult,
 						...stubs,
 					}),
 				),
 			),
 		);
 		expect(log.store.length + log.replaced.length).toBeGreaterThan(0);
-		return log.alert.filter((a) => a.subject.includes("Names in the rows"));
+		// One path also holds a video, which has an email of its own.
+		return log.alert.filter((a) => !a.subject.includes("Video held"));
 	}
 
-	it.each(PATHS)("are reported once for %s", async (_path, source, stubs) => {
-		const alerts = await alertsFrom(source, stubs, [NOTE]);
+	it.each(
+		PATHS,
+	)("names are reported once for %s", async (_path, source, stubs) => {
+		const alerts = await alertsFrom(source, stubs, summaryWith([NOTE]));
 
 		expect(alerts).toHaveLength(1);
+		expect(alerts[0]?.subject).toContain("Names in the rows");
 		expect(alerts[0]?.subject).toContain(DATE);
 		expect(alerts[0]?.body).toContain(
 			'budget discussion 2, notes: a resident at public comment was replaced with "a resident": "[name] asked about flooding."',
@@ -5488,8 +5510,46 @@ describe("names found in a stored meeting's rows", () => {
 
 	it.each(
 		PATHS,
-	)("send nothing for %s when there are none", async (_path, source, stubs) => {
-		expect(await alertsFrom(source, stubs, [])).toEqual([]);
+	)("nothing is sent for %s when no one is named and every decision has a kind", async (_path, source, stubs) => {
+		const result = summaryWith([], [decision("Mower", SPENDING)]);
+		expect(await alertsFrom(source, stubs, result)).toEqual([]);
+	});
+
+	it.each(
+		PATHS,
+	)("decisions with no kind are reported in one email, by row number, for %s", async (_path, source, stubs) => {
+		const alerts = await alertsFrom(
+			source,
+			stubs,
+			summaryWith(
+				[],
+				[
+					decision("Mower", SPENDING),
+					decision("Van", null),
+					decision("Drain", SPENDING),
+					decision("Roof", null),
+				],
+			),
+		);
+
+		expect(alerts).toHaveLength(1);
+		expect(alerts[0]?.subject).toContain("not yet sorted");
+		expect(alerts[0]?.subject).toContain(DATE);
+		expect(alerts[0]?.body).toContain("Rows not yet sorted: 2, 4");
+		expect(alerts[0]?.body).not.toMatch(/Van|Roof/);
+	});
+
+	it("both are reported when a meeting has both", async () => {
+		const [, source, stubs] = PATHS[0];
+		const alerts = await alertsFrom(
+			source,
+			stubs,
+			summaryWith([NOTE], [decision("Van", null)]),
+		);
+		expect(alerts.map((a) => a.subject)).toEqual([
+			expect.stringContaining("Names in the rows"),
+			expect.stringContaining("not yet sorted"),
+		]);
 	});
 });
 

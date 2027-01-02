@@ -10,6 +10,7 @@ import {
 	mapSumToLevel,
 	type ScoredDramaCategory,
 } from "#/lib/drama-levels.ts";
+import { type DecisionLabel, MONEY_KINDS } from "#/lib/money-kind.ts";
 import {
 	decided,
 	type GateFailEvidence,
@@ -100,6 +101,8 @@ type MeetingInput = {
 		ordinanceNumber?: string;
 		confidence: number;
 		isRecurring: boolean;
+		/** The model's label; null or absent for a decision not yet sorted. */
+		label?: DecisionLabel | null;
 	}>;
 	budgetDiscussions?: Array<{
 		topic: string;
@@ -1489,9 +1492,34 @@ async function insertFiscalDecisions(
 				ordinanceNumber: fd.ordinanceNumber,
 				confidence,
 				isRecurring: fd.isRecurring,
+				...kindColumns(fd.label),
 			})
 			.run();
 	}
+}
+
+/**
+ * A row's three kind columns: all null without a label, all set with one. A
+ * half-set row would drop out of every total unnoticed, so a label that is
+ * incomplete or names an unknown kind is refused, and its meeting with it.
+ */
+function kindColumns(
+	label: DecisionLabel | null | undefined,
+): Pick<
+	typeof schema.fiscalDecisions.$inferInsert,
+	"moneyKind" | "amountIsRate" | "kindSetBy"
+> {
+	if (label === null || label === undefined) {
+		return { moneyKind: null, amountIsRate: null, kindSetBy: null };
+	}
+	const { moneyKind, amountIsRate } = label;
+	if (!MONEY_KINDS.includes(moneyKind) || typeof amountIsRate !== "boolean") {
+		throw new Error(
+			"StorageService invariant violated: a fiscal decision's label must " +
+				"hold a known kind and whether its amount is a rate.",
+		);
+	}
+	return { moneyKind, amountIsRate, kindSetBy: "model" };
 }
 
 /** One row per round of the check run, whatever it decided. */

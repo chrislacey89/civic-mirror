@@ -216,6 +216,11 @@ code,
   color: var(--status-tabled-fg);
 }
 
+.tag--kind {
+  border-color: var(--rule-soft);
+  color: var(--ink-mid);
+}
+
 .money-pill {
   display: inline-block;
   background: var(--ink);

@@ -1,0 +1,193 @@
+{
+	"format": {
+		"type": "json_schema",
+		"schema": {
+			"type": "object",
+			"properties": {
+				"highlights": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"prose": {
+					"type": "string"
+				},
+				"fiscalDecisions": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"title": {
+								"type": "string"
+							},
+							"description": {
+								"type": "string"
+							},
+							"amount": {
+								"type": "number"
+							},
+							"originalAmount": {
+								"type": "string"
+							},
+							"budgetCategory": {
+								"anyOf": [
+									{
+										"type": "string"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"status": {
+								"type": "string",
+								"enum": ["approved", "denied", "tabled"]
+							},
+							"voteRecord": {
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"yea": {
+												"type": "number"
+											},
+											"nay": {
+												"type": "number"
+											},
+											"abstain": {
+												"type": "number"
+											}
+										},
+										"required": ["yea", "nay", "abstain"],
+										"additionalProperties": false
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"vendor": {
+								"anyOf": [
+									{
+										"type": "string"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"fundingSource": {
+								"anyOf": [
+									{
+										"type": "string"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"ordinanceNumber": {
+								"anyOf": [
+									{
+										"type": "string"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"confidence": {
+								"type": "number",
+								"description": "a value between 0 and 1"
+							},
+							"isRecurring": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"title",
+							"description",
+							"amount",
+							"originalAmount",
+							"budgetCategory",
+							"status",
+							"voteRecord",
+							"vendor",
+							"fundingSource",
+							"ordinanceNumber",
+							"confidence",
+							"isRecurring"
+						],
+						"additionalProperties": false
+					}
+				},
+				"budgetDiscussions": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"topic": {
+								"type": "string"
+							},
+							"estimatedAmount": {
+								"anyOf": [
+									{
+										"type": "number"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"notes": {
+								"anyOf": [
+									{
+										"type": "string"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						},
+						"required": ["topic", "estimatedAmount", "notes"],
+						"additionalProperties": false
+					}
+				},
+				"sourceDisagreements": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"topic": {
+								"type": "string"
+							},
+							"documentsSay": {
+								"type": "string"
+							},
+							"transcriptSays": {
+								"type": "string"
+							},
+							"kind": {
+								"type": "string",
+								"enum": ["amount", "vote", "date", "name", "other"]
+							}
+						},
+						"required": ["topic", "documentsSay", "transcriptSays", "kind"],
+						"additionalProperties": false
+					}
+				}
+			},
+			"required": [
+				"highlights",
+				"prose",
+				"fiscalDecisions",
+				"budgetDiscussions",
+				"sourceDisagreements"
+			],
+			"additionalProperties": false
+		}
+	},
+	"effort": "medium"
+}

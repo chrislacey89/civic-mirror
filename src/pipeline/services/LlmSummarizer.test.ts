@@ -157,6 +157,29 @@ describe("the ledger prompt and the writing prompt", () => {
 		expect(LEDGER_INSTRUCTIONS).toBe(pinned.trimEnd());
 	});
 
+	// The reply's shape is part of what the model reads, so a field added to it
+	// changes the ledger call with its prompt untouched.
+	it("asks the ledger call for the reply shape it was measured with", async () => {
+		const pinned = readFileSync(
+			new URL("./__fixtures__/ledger-reply-schema.json", import.meta.url),
+			"utf8",
+		);
+		const sent = fakeClaudeApi(() =>
+			claudeReply("claude-opus-5-6", {
+				highlights: [],
+				prose: "",
+				fiscalDecisions: [],
+				budgetDiscussions: [],
+				sourceDisagreements: [],
+			}),
+		);
+		await createLlmSummarizer({ modelId: "claude-opus-5-6" })({
+			sources: [{ kind: "documents", text: "The council met." }],
+			meetingContext: "Town Council, May 11, 2026",
+		});
+		expect(sent[0]?.body.output_config).toEqual(JSON.parse(pinned));
+	});
+
 	it("never asks the writing call for fiscal decisions", () => {
 		expect(WRITING_INSTRUCTIONS).not.toContain("fiscalDecisions");
 		expect(WRITING_INSTRUCTIONS).not.toContain("sourceDisagreements");

@@ -78,6 +78,13 @@
       "when": 1794883066506,
       "tag": "0010_summary_rounds_run_round_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798864948652,
+      "tag": "0011_fiscal_decision_kinds",
+      "breakpoints": true
     }
   ]
 }

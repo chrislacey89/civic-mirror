@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { unsortedRowNumbers } from "#/lib/money-kind.ts";
 import type { RowNote } from "#/pipeline/checks/rowNames.ts";
 import type { DatabaseError, LlmError } from "#/pipeline/errors.ts";
 import type { Official } from "#/pipeline/officials/types.ts";
@@ -11,13 +12,15 @@ import { readableSources } from "#/pipeline/sources.ts";
  * What a detach did. `last-source` removed nothing: the meeting would have
  * been left with a summary and no source to build one from. `not-held` found
  * no document under the URL. `rowNotes` lists the names found in the rebuilt
- * rows, when there were any.
+ * rows, and `unsortedRows` numbers the rebuilt decisions with no kind of
+ * money, each when there were any.
  */
 type DetachOutcome =
 	| {
 			outcome: "detached" | "not-held";
 			regenerated: boolean;
 			rowNotes?: readonly RowNote[];
+			unsortedRows?: readonly number[];
 	  }
 	| { outcome: "last-source" };
 
@@ -74,12 +77,16 @@ function detachDocumentAndRegenerate(input: {
 			glossary: input.glossary,
 			officials: input.officials,
 		});
+		const unsortedRows = regeneration.regenerated
+			? unsortedRowNumbers(regeneration.fiscalDecisions)
+			: [];
 		return {
 			outcome: isHeld ? "detached" : "not-held",
 			regenerated: regeneration.regenerated,
 			...(regeneration.regenerated && regeneration.rowNotes.length > 0
 				? { rowNotes: regeneration.rowNotes }
 				: {}),
+			...(unsortedRows.length > 0 ? { unsortedRows } : {}),
 		};
 	});
 }

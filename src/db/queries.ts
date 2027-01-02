@@ -1,6 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import * as schema from "#/db/schema.ts";
+import type { MoneyKind } from "#/lib/money-kind.ts";
 import type { SourceDisagreement, SourceKind } from "#/pipeline/sources.ts";
 
 export type MeetingType = "regular" | "special" | "workshop";
@@ -566,6 +567,9 @@ export type FiscalDecisionDetail = {
 	ordinanceNumber: string | null;
 	confidence: number;
 	isRecurring: boolean;
+	/** Null, like `amountIsRate`, when the decision is not yet sorted. */
+	moneyKind: MoneyKind | null;
+	amountIsRate: boolean | null;
 };
 
 /**
@@ -794,6 +798,8 @@ export async function getMeetingByBodyAndDateQuery(
 			ordinanceNumber: f.ordinanceNumber,
 			confidence: f.confidence,
 			isRecurring: f.isRecurring,
+			moneyKind: f.moneyKind,
+			amountIsRate: f.amountIsRate,
 		})),
 		budgetDiscussions: discussions.map((bd) => ({
 			topic: bd.topic,

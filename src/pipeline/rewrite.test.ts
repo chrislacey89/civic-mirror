@@ -7,7 +7,10 @@ import { describe, expect, it } from "vitest";
 import { listRecentMeetingsQuery } from "#/db/queries.ts";
 import * as schema from "#/db/schema.ts";
 import { checkDraft } from "#/pipeline/checks/prePublish.ts";
-import { publicationOf } from "#/pipeline/checks/test-outcomes.ts";
+import {
+	LABELS_NOTHING,
+	publicationOf,
+} from "#/pipeline/checks/test-outcomes.ts";
 import type {
 	CodeCheck,
 	PrePublishOutcome,
@@ -78,6 +81,7 @@ async function setup(writeFn: SummarizationWriteFn = async () => WHOLE) {
 	const layers = Layer.mergeAll(
 		StorageServiceLive(db),
 		SummarizationServiceLive({
+			labelFn: LABELS_NOTHING,
 			model: "rewriting-model",
 			callRetry: Schedule.recurs(0),
 			generateFn: async () => {

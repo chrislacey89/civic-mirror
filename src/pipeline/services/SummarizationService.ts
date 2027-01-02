@@ -1,4 +1,5 @@
 import { Context, Duration, Effect, Layer, Schedule, Schema } from "effect";
+import type { DecisionLabel } from "#/lib/money-kind.ts";
 import type { Judge } from "#/pipeline/checks/judge.ts";
 import { prePublish } from "#/pipeline/checks/prePublish.ts";
 import {
@@ -23,6 +24,7 @@ import {
 	type SourceDisagreement,
 	sourceTextOfKind,
 } from "#/pipeline/sources.ts";
+import type { LabelFn } from "./KindLabeller.ts";
 
 /**
  * The minimum shape a fiscal decision must have for amount verification.
@@ -350,6 +352,15 @@ function proseWarnings(prose: string, highlights: readonly string[]): string[] {
 }
 
 /**
+ * A settled decision with its kind of money. `label` is null when the decision
+ * is not yet sorted. It is kept off `fiscalDecisionSchema`, which is part of
+ * the reply the ledger call is asked for.
+ */
+type LabelledDecision = SummarizationOutput["fiscalDecisions"][number] & {
+	label: DecisionLabel | null;
+};
+
+/**
  * The full result returned by the service — schema output plus the model
  * identifier, which gets persisted alongside the summary for auditing.
  * `sourceDisagreements` is empty unless both kinds of source were passed, and
@@ -358,7 +369,11 @@ function proseWarnings(prose: string, highlights: readonly string[]): string[] {
  * name no public commenter code could find; `rowNotes` says what was done to
  * them, and which ledger names are left for the operator to look at.
  */
-type SummarizationResult = Omit<SummarizationOutput, "sourceDisagreements"> & {
+type SummarizationResult = Omit<
+	SummarizationOutput,
+	"fiscalDecisions" | "sourceDisagreements"
+> & {
+	fiscalDecisions: LabelledDecision[];
 	sourceDisagreements: SourceDisagreement[];
 	model: string;
 	prePublish: PrePublishOutcome;
@@ -431,6 +446,13 @@ type SummarizationServiceConfig = {
 	 */
 	writeFn: SummarizationWriteFn;
 	/**
+	 * Labels the final ledger's decisions with their kind of money. When it
+	 * fails, the summary is returned with no labels.
+	 */
+	labelFn: LabelFn;
+	/** How long one labelling call may take. Defaults to `LABEL_TIMEOUT`. */
+	labelTimeout?: Duration.Duration;
+	/**
 	 * How many drafts the writing call may write for one meeting, the first
 	 * included. 1, the default, never revises.
 	 */
@@ -473,9 +495,12 @@ const CALL_RETRY: Schedule.Schedule<unknown, unknown> = Schedule.exponential(
 /** A judge call reads the whole meeting, so it may take minutes, but not forever. */
 const JUDGE_TIMEOUT = Duration.minutes(5);
 
+/** A labelling call reads only a meeting's rows, and the summary waits on it. */
+const LABEL_TIMEOUT = Duration.minutes(2);
+
 /**
  * Makes one model call, and makes it again when it fails in a way another try
- * could fix. This is the only retry a ledger, writing or judge call has: the
+ * could fix. This is the only retry a ledger, writing, labelling or judge call has: the
  * client sends each request once and the orchestrator does not summarize a
  * meeting again. So one ask makes at most four model calls, the first and
  * three retries. A judge ask can therefore take four timeouts and the waits
@@ -512,7 +537,7 @@ function called<A>(
 function withRetries(
 	config: SummarizationServiceConfig,
 ): SummarizationServiceConfig {
-	const { generateFn, writeFn, judge, callRetry: retry } = config;
+	const { generateFn, writeFn, labelFn, judge, callRetry: retry } = config;
 	return {
 		...config,
 		generateFn: (input, signal) =>
@@ -520,6 +545,12 @@ function withRetries(
 		writeFn: (request) =>
 			called((each) => writeFn({ ...request, signal: each }), {
 				retry,
+				signal: request.signal,
+			}),
+		labelFn: (request) =>
+			called((each) => labelFn({ ...request, signal: each }), {
+				retry,
+				timeout: config.labelTimeout ?? LABEL_TIMEOUT,
 				signal: request.signal,
 			}),
 		judge: judge && {
@@ -667,11 +698,19 @@ function SummarizationServiceLive(
 						ledger: rows.ledger,
 						signal,
 					});
+					// Labelled from the cleaned rows, so no removed name is sent, and
+					// last, so a meeting whose text fails costs no labelling call.
+					const fiscalDecisions = await withLabels({
+						labelFn: config.labelFn,
+						meetingContext: input.meetingContext,
+						ledger: rows.ledger,
+						signal,
+					});
 					return {
 						...raw,
 						highlights: [...checked.best.highlights],
 						prose: checked.best.prose,
-						fiscalDecisions: rows.ledger,
+						fiscalDecisions,
 						budgetDiscussions: rows.budgetDiscussions,
 						sourceDisagreements: rows.sourceDisagreements,
 						model: config.model,
@@ -695,6 +734,36 @@ function asLlmError(model: string, error: unknown): LlmError {
 		model,
 		message: error instanceof Error ? error.message : String(error),
 	});
+}
+
+/**
+ * The ledger with each decision's kind of money. Never rejects: when the
+ * labelling call fails, every label is null.
+ */
+async function withLabels({
+	labelFn,
+	meetingContext,
+	ledger,
+	signal,
+}: {
+	labelFn: LabelFn;
+	meetingContext: string;
+	ledger: SummarizationOutput["fiscalDecisions"];
+	signal: AbortSignal;
+}): Promise<LabelledDecision[]> {
+	if (ledger.length === 0) return [];
+	const labels = await labelFn({ meetingContext, rows: ledger, signal }).catch(
+		(error: unknown) => {
+			console.warn(
+				`[summarize] no decision of "${meetingContext}" was labelled: ${error instanceof Error ? error.message : String(error)}`,
+			);
+			return [];
+		},
+	);
+	return ledger.map((decision, index) => ({
+		...decision,
+		label: labels[index] ?? null,
+	}));
 }
 
 /**
@@ -749,6 +818,7 @@ export {
 };
 export type {
 	FiscalDecisionCandidate,
+	LabelledDecision,
 	LabelledSource,
 	SummarizationGenerateFn,
 	SummarizationInput,

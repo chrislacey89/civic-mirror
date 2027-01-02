@@ -1,6 +1,7 @@
 import { Duration, Effect, Fiber, Schedule } from "effect";
 import { TestClock } from "effect/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LABELS_NOTHING } from "#/pipeline/checks/test-outcomes.ts";
 import { LlmError } from "#/pipeline/errors.ts";
 import {
 	claudeError,
@@ -48,6 +49,7 @@ function summarize(calls: Partial<SummarizationServiceConfig>) {
 	}).pipe(
 		Effect.provide(
 			SummarizationServiceLive({
+				labelFn: LABELS_NOTHING,
 				model: "claude-opus-5-6",
 				generateFn: async () => LEDGER,
 				writeFn: async () => ({ ...WHOLE, finishReason: "stop", usage: null }),

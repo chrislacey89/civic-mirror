@@ -619,6 +619,11 @@ const documentDetachCommand = Command.make(
 				for (const note of result.rowNotes ?? []) {
 					yield* Console.log(`  ${describeRowNote(note)}`);
 				}
+				if (result.unsortedRows) {
+					yield* Console.log(
+						`  ledger rows not yet sorted: ${result.unsortedRows.join(", ")}`,
+					);
+				}
 			}).pipe(Effect.provide(layers));
 		}),
 );
@@ -714,6 +719,11 @@ const summariesRegenerateCommand = Command.make(
 				);
 				for (const note of outcome.rowNotes ?? []) {
 					yield* Console.log(`  ${describeRowNote(note)}`);
+				}
+				if (outcome.unsortedRows) {
+					yield* Console.log(
+						`  ledger rows not yet sorted: ${outcome.unsortedRows.join(", ")}`,
+					);
 				}
 			}
 			const failed = outcomes.filter((o) => o.outcome === "failed").length;

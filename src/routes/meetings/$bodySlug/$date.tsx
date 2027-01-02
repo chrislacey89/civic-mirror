@@ -4,6 +4,7 @@ import type {
 	MeetingDetail,
 	SummarySources,
 } from "#/db/queries.ts";
+import { MONEY_KIND_NAMES } from "#/lib/money-kind.ts";
 import { firstSentence } from "#/lib/prose.ts";
 import type { SourceDisagreement } from "#/pipeline/sources.ts";
 import { getMeetingByBodyAndDate } from "#/server/meetings.ts";
@@ -503,6 +504,7 @@ function FiscalRow({
 						{decision.description}
 					</p>
 				)}
+				<KindTags decision={decision} />
 				<div className="mono mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] uppercase tracking-[0.08em] text-[var(--ink-soft)]">
 					{decision.budgetCategory && <span>{decision.budgetCategory}</span>}
 					{decision.vendor && <span>Vendor: {decision.vendor}</span>}
@@ -528,6 +530,23 @@ function FiscalRow({
 				</span>
 				<StatusTag status={decision.status} />
 			</div>
+		</div>
+	);
+}
+
+/** What kind of money the decision is about; nothing when it has no kind. */
+function KindTags({
+	decision,
+}: {
+	decision: Pick<FiscalDecisionDetail, "moneyKind" | "amountIsRate">;
+}) {
+	if (decision.moneyKind === null) return null;
+	return (
+		<div className="mt-1.5 flex flex-wrap gap-1.5">
+			<span className="tag tag--kind">
+				{MONEY_KIND_NAMES[decision.moneyKind]}
+			</span>
+			{decision.amountIsRate && <span className="tag tag--kind">Rate</span>}
 		</div>
 	);
 }

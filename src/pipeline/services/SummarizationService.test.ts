@@ -1,6 +1,7 @@
 import { Duration, Effect, Schedule } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import type { Judge } from "#/pipeline/checks/judge.ts";
+import { LABELS_NOTHING } from "#/pipeline/checks/test-outcomes.ts";
 import type { Revision } from "#/pipeline/checks/types.ts";
 import type { Official } from "#/pipeline/officials/types.ts";
 import {
@@ -8,6 +9,7 @@ import {
 	proseWarnings,
 	type SummarizationInput,
 	type SummarizationOutput,
+	type SummarizationResult,
 	SummarizationService,
 	SummarizationServiceLive,
 	type SummarizationWriteFn,
@@ -32,6 +34,13 @@ type Written = {
 	ledger: SummarizationOutput["fiscalDecisions"];
 	ledgerCallsBefore: number;
 };
+
+/** A summary's decisions as the writer is given them, without their labels. */
+function ledgerOf(
+	result: SummarizationResult,
+): SummarizationOutput["fiscalDecisions"] {
+	return result.fiscalDecisions.map(({ label: _, ...decision }) => decision);
+}
 
 const SOURCE_TEXT = `
 The Town Council approved a motion to allocate $50,000 for road repairs
@@ -60,6 +69,7 @@ describe("SummarizationService", () => {
 				}).pipe(
 					Effect.provide(
 						SummarizationServiceLive({
+							labelFn: LABELS_NOTHING,
 							model: "gemini-2.5-flash",
 							writeFn: writes(output),
 							generateFn: async () => output,
@@ -133,6 +143,7 @@ describe("SummarizationService", () => {
 				}).pipe(
 					Effect.provide(
 						SummarizationServiceLive({
+							labelFn: LABELS_NOTHING,
 							model: "m",
 							generateFn: async () => output,
 							writeFn: async ({ ledger }) => {
@@ -160,7 +171,7 @@ describe("SummarizationService", () => {
 		it("replaces a public commenter in every kind of row, notes it, and writes the text from the cleaned ledger", async () => {
 			const { result, ledgers } = await summarizeRows([DOCUMENTS, TRANSCRIPT]);
 
-			expect(result.fiscalDecisions).toEqual([
+			expect(ledgerOf(result)).toEqual([
 				{ ...decision, title: "Drain asked for by a resident" },
 			]);
 			expect(result.budgetDiscussions).toEqual([
@@ -180,7 +191,7 @@ describe("SummarizationService", () => {
 					["source disagreement", "replaced"],
 				],
 			);
-			expect(ledgers).toEqual([result.fiscalDecisions]);
+			expect(ledgers).toEqual([ledgerOf(result)]);
 		});
 
 		it("cleans the rows of a summary that is held for its text, and a name in a row alone holds nothing", async () => {
@@ -197,7 +208,7 @@ describe("SummarizationService", () => {
 		it("on a video alone, keeps the ledger row and leaves out the discussion notes that name someone", async () => {
 			const { result } = await summarizeRows([TRANSCRIPT]);
 
-			expect(result.fiscalDecisions).toEqual([decision]);
+			expect(ledgerOf(result)).toEqual([decision]);
 			expect(result.budgetDiscussions).toEqual([{ topic: "Flooding" }]);
 			expect(result.rowNotes.map(({ kind, action }) => [kind, action])).toEqual(
 				[
@@ -233,6 +244,7 @@ describe("SummarizationService", () => {
 				}).pipe(
 					Effect.provide(
 						SummarizationServiceLive({
+							labelFn: LABELS_NOTHING,
 							model: "gemini-2.5-flash",
 							writeFn: writes(output),
 							generateFn: async () => output,
@@ -433,6 +445,7 @@ describe("SummarizationService", () => {
 			}).pipe(
 				Effect.provide(
 					SummarizationServiceLive({
+						labelFn: LABELS_NOTHING,
 						model: "gemini-2.5-flash",
 						writeFn: writes(stubOutput),
 						generateFn: async () => stubOutput,
@@ -480,6 +493,7 @@ describe("SummarizationService", () => {
 			}).pipe(
 				Effect.provide(
 					SummarizationServiceLive({
+						labelFn: LABELS_NOTHING,
 						model: "gemini-2.5-flash",
 						writeFn: writes(stubOutput),
 						generateFn: async () => stubOutput,
@@ -503,6 +517,7 @@ describe("SummarizationService", () => {
 			}).pipe(
 				Effect.provide(
 					SummarizationServiceLive({
+						labelFn: LABELS_NOTHING,
 						model: "gemini-2.5-flash",
 						callRetry: Schedule.recurs(0),
 						writeFn: writes(),
@@ -532,6 +547,7 @@ describe("SummarizationService", () => {
 			}).pipe(
 				Effect.provide(
 					SummarizationServiceLive({
+						labelFn: LABELS_NOTHING,
 						model: "gemini-2.5-flash",
 						writeFn: writes(),
 						generateFn: async (args) => {
@@ -571,6 +587,7 @@ describe("SummarizationService", () => {
 				}).pipe(
 					Effect.provide(
 						SummarizationServiceLive({
+							labelFn: LABELS_NOTHING,
 							model: "gemini-2.5-flash",
 							writeFn,
 							generateFn: async () => ({
@@ -648,6 +665,7 @@ describe("SummarizationService", () => {
 					}).pipe(
 						Effect.provide(
 							SummarizationServiceLive({
+								labelFn: LABELS_NOTHING,
 								model: "gemini-2.5-flash",
 								writeFn,
 								roundCap: 7,
@@ -759,6 +777,7 @@ describe("SummarizationService", () => {
 				}).pipe(
 					Effect.provide(
 						SummarizationServiceLive({
+							labelFn: LABELS_NOTHING,
 							model: "gemini-2.5-flash",
 							writeFn: writes(output),
 							generateFn: async () => output,
@@ -924,6 +943,7 @@ describe("SummarizationService", () => {
 				}).pipe(
 					Effect.provide(
 						SummarizationServiceLive({
+							labelFn: LABELS_NOTHING,
 							model: "gemini-2.5-flash",
 							generateFn: async (input) => {
 								calls.push(input);
@@ -961,7 +981,7 @@ describe("SummarizationService", () => {
 
 			const summary = await result;
 
-			expect(summary.fiscalDecisions).toEqual([CRASH_GRANT]);
+			expect(ledgerOf(summary)).toEqual([CRASH_GRANT]);
 			expect(summary.prose).toBe("Minutes and discussion.");
 		});
 
@@ -1001,7 +1021,7 @@ describe("SummarizationService", () => {
 
 			const summary = await repeated.result;
 
-			expect(summary.fiscalDecisions).toEqual(documents.fiscalDecisions);
+			expect(ledgerOf(summary)).toEqual(documents.fiscalDecisions);
 		});
 
 		it("drops a transcript decision with the same title and amount as a recorded one", async () => {
@@ -1015,7 +1035,7 @@ describe("SummarizationService", () => {
 
 			const summary = await result;
 
-			expect(summary.fiscalDecisions).toEqual([CRASH_GRANT]);
+			expect(ledgerOf(summary)).toEqual([CRASH_GRANT]);
 		});
 
 		it("keeps a transcript decision that shares 'not stated' and its status with a recorded one", async () => {
@@ -1082,7 +1102,7 @@ describe("SummarizationService", () => {
 			expect(written).toHaveLength(1);
 			expect(written[0].ledgerCallsBefore).toBe(2);
 			expect(written[0].input.sources).toEqual([MINUTES, CAPTIONS]);
-			expect(written[0].ledger).toEqual(summary.fiscalDecisions);
+			expect(written[0].ledger).toEqual(ledgerOf(summary));
 			expect(written[0].ledger.map((d) => d.title)).toEqual([
 				CRASH_GRANT.title,
 				FIRE_TRUCK.title,
@@ -1162,6 +1182,7 @@ describe("SummarizationService", () => {
 				}).pipe(
 					Effect.provide(
 						SummarizationServiceLive({
+							labelFn: LABELS_NOTHING,
 							model: "gemini-2.5-flash",
 							generateFn: async (input) => {
 								calls.push(input);
@@ -1546,7 +1567,7 @@ describe("SummarizationService", () => {
 			const summary = await result;
 
 			expect(written).toHaveLength(1);
-			expect(written[0].ledger).toEqual(summary.fiscalDecisions);
+			expect(written[0].ledger).toEqual(ledgerOf(summary));
 			expect(
 				written[0].ledger.map((d) => [d.title, d.amount, d.originalAmount]),
 			).toEqual([[PAVING.title, 0, "not stated"]]);
@@ -1590,7 +1611,7 @@ describe("SummarizationService", () => {
 
 			const summary = await result;
 
-			expect(summary.fiscalDecisions).toEqual([scada]);
+			expect(ledgerOf(summary)).toEqual([scada]);
 			expect(calls[1].recordedDecisions).toEqual([scada]);
 			expect(calls[1].unreadFigures).toEqual([]);
 		});
@@ -1694,6 +1715,7 @@ describe("summarize logs writing-rule breaches without changing the text", () =>
 				}).pipe(
 					Effect.provide(
 						SummarizationServiceLive({
+							labelFn: LABELS_NOTHING,
 							model: "gemini-2.5-flash",
 							writeFn: writes(output),
 							generateFn: async () => ({

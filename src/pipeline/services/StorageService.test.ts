@@ -1634,6 +1634,80 @@ describe("StorageService", () => {
 			return run(db, (storage) => storage.storeMeeting(input));
 		}
 
+		const labelled = {
+			...testMeetingInput.fiscalDecisions[0],
+			label: { moneyKind: "moved" as const, amountIsRate: false },
+		};
+		const unlabelled = { ...testMeetingInput.fiscalDecisions[0], label: null };
+		const kindsIn = (db: TestDb) =>
+			db
+				.select({
+					moneyKind: schema.fiscalDecisions.moneyKind,
+					amountIsRate: schema.fiscalDecisions.amountIsRate,
+					kindSetBy: schema.fiscalDecisions.kindSetBy,
+				})
+				.from(schema.fiscalDecisions)
+				.orderBy(schema.fiscalDecisions.id)
+				.all();
+		const MOVED = {
+			moneyKind: "moved",
+			amountIsRate: false,
+			kindSetBy: "model",
+		};
+		const NOT_SORTED = {
+			moneyKind: null,
+			amountIsRate: null,
+			kindSetBy: null,
+		};
+
+		it("stores each decision's label as set by the model, and nothing for one without", async () => {
+			const db = await createTestDb();
+			await store(db, {
+				...testMeetingInput,
+				fiscalDecisions: [
+					labelled,
+					unlabelled,
+					testMeetingInput.fiscalDecisions[0],
+				],
+			});
+			expect(await kindsIn(db)).toEqual([MOVED, NOT_SORTED, NOT_SORTED]);
+		});
+
+		it("stores the labels of the decisions a replacement brings", async () => {
+			const db = await createTestDb();
+			const meeting = await store(db, {
+				...testMeetingInput,
+				fiscalDecisions: [unlabelled],
+			});
+			await run(db, (storage) =>
+				storage.replaceMeetingSummary({
+					meetingId: meeting.id,
+					...replacement,
+					fiscalDecisions: [labelled, unlabelled],
+				}),
+			);
+			expect(await kindsIn(db)).toEqual([MOVED, NOT_SORTED]);
+		});
+
+		it.each([
+			["a kind and no rate mark", { moneyKind: "spending" }],
+			["a rate mark and no kind", { amountIsRate: true }],
+			["an unknown kind", { moneyKind: "gift", amountIsRate: false }],
+		])("rejects a decision labelled with %s, and stores nothing of its meeting", async (_, label) => {
+			const db = await createTestDb();
+			await expect(
+				store(db, {
+					...testMeetingInput,
+					fiscalDecisions: [
+						labelled,
+						{ ...labelled, label: label as typeof labelled.label },
+					],
+				}),
+			).rejects.toThrow(/label/);
+			expect(await db.select().from(schema.meetings).all()).toEqual([]);
+			expect(await kindsIn(db)).toEqual([]);
+		});
+
 		it("replaces the meeting's summary, fiscal decisions, and budget discussions and leaves other meetings alone", async () => {
 			const db = await createTestDb();
 			const meeting = await store(db, testMeetingInput);

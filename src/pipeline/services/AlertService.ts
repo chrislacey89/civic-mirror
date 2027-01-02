@@ -227,6 +227,30 @@ function formatRowNamesAlert(input: {
 	};
 }
 
+/**
+ * Builds a subject + body pair for the decisions of a stored meeting that got
+ * no kind of money. Rows are named by number only: a run that sends no email
+ * prints this to its public log.
+ */
+function formatUnsortedDecisionsAlert(input: {
+	bodyName: string;
+	meetingDate: string;
+	/** Counting from 1, in the order the decisions were stored. */
+	rowNumbers: readonly number[];
+	total: number;
+}): AlertInput {
+	return {
+		subject: `[Civic Mirror] Decisions not yet sorted for ${input.bodyName} ${input.meetingDate}`,
+		body: [
+			`${input.rowNumbers.length} of the ${input.total} fiscal decisions of the ${input.meetingDate} ${input.bodyName} meeting have no kind of money.`,
+			"",
+			`Rows not yet sorted: ${input.rowNumbers.join(", ")}`,
+			"",
+			"Rows are numbered in the order they were stored, which is the order the meeting page lists them in. Either the labelling call failed, which the run's log records, or the model could not tell what kind these are. Nothing was held for this, and no row or amount was changed.",
+		].join("\n"),
+	};
+}
+
 export {
 	AlertService,
 	AlertServiceLive,
@@ -235,5 +259,6 @@ export {
 	formatPipelineErrorAlert,
 	formatRowNamesAlert,
 	formatSummaryHeldAlert,
+	formatUnsortedDecisionsAlert,
 };
 export type { AlertInput, AlertScope, AlertSendFn, AlertServiceConfig };
