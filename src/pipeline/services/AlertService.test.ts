@@ -6,6 +6,7 @@ import {
 	AlertServiceLive,
 	formatPipelineErrorAlert,
 	formatSummaryHeldAlert,
+	formatUnsortedDecisionsAlert,
 	formatZeroResultsAlert,
 } from "./AlertService.ts";
 
@@ -38,6 +39,25 @@ describe("AlertService", () => {
 
 		it("says what readers see while the summary is held", () => {
 			expect(alert.body).toContain("being checked against the record");
+		});
+	});
+
+	describe("formatUnsortedDecisionsAlert", () => {
+		const alert = formatUnsortedDecisionsAlert({
+			bodyName: "Ellettsville Town Council",
+			meetingDate: "2025-05-27",
+			rowNumbers: [2, 5],
+			total: 9,
+		});
+
+		it("names the body and meeting date in the subject", () => {
+			expect(alert.subject).toContain("Ellettsville Town Council");
+			expect(alert.subject).toContain("2025-05-27");
+		});
+
+		it("names the rows by number, out of how many", () => {
+			expect(alert.body).toContain("2 of the 9 fiscal decisions");
+			expect(alert.body).toContain("Rows not yet sorted: 2, 5");
 		});
 	});
 

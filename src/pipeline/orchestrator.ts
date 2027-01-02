@@ -3,6 +3,7 @@ import {
 	DRAMA_CATEGORIES,
 	type ScoredDramaCategory,
 } from "#/lib/drama-levels.ts";
+import { unsortedRowNumbers } from "#/lib/money-kind.ts";
 import { gateEvidence, newPublication } from "#/pipeline/checks/prePublish.ts";
 import type { RowNote } from "#/pipeline/checks/rowNames.ts";
 import type { PrePublishOutcome } from "#/pipeline/checks/types.ts";
@@ -29,6 +30,7 @@ import {
 	formatPipelineErrorAlert,
 	formatRowNamesAlert,
 	formatSummaryHeldAlert,
+	formatUnsortedDecisionsAlert,
 	formatZeroResultsAlert,
 } from "#/pipeline/services/AlertService.ts";
 import { DramaDetectionService } from "#/pipeline/services/DramaDetectionService.ts";
@@ -51,6 +53,7 @@ import type {
 } from "#/pipeline/services/StorageService.ts";
 import { StorageService } from "#/pipeline/services/StorageService.ts";
 import type {
+	LabelledDecision,
 	LabelledSource,
 	SummarizationResult,
 } from "#/pipeline/services/SummarizationService.ts";
@@ -146,8 +149,9 @@ function checkContentAge(
 
 /**
  * Alerts the operator about what was stored for a meeting: that its summary
- * is newly held, and the names found in its rows. Every path that stores a
- * summary calls this, so none can report one without the other.
+ * is newly held, the names found in its rows, and the decisions that got no
+ * kind of money. Every path that stores a summary calls this, so none can
+ * report one without the others.
  */
 function alertOnStoredSummary(input: {
 	bodyName: string;
@@ -155,20 +159,32 @@ function alertOnStoredSummary(input: {
 	newlyHeld: boolean;
 	prePublish: PrePublishOutcome;
 	rowNotes: readonly RowNote[];
+	fiscalDecisions: readonly LabelledDecision[];
 }): Effect.Effect<void, never, AlertService> {
+	const { bodyName, meetingDate, rowNotes, fiscalDecisions } = input;
 	return Effect.gen(function* () {
 		yield* alertIfNewlyHeld(input);
-		if (input.rowNotes.length === 0) return;
 		const alert = yield* AlertService;
-		yield* alert
-			.sendAlert(
-				formatRowNamesAlert({
-					bodyName: input.bodyName,
-					meetingDate: input.meetingDate,
-					notes: input.rowNotes,
-				}),
-			)
-			.pipe(Effect.catch(() => Effect.void));
+		if (rowNotes.length > 0) {
+			yield* alert
+				.sendAlert(
+					formatRowNamesAlert({ bodyName, meetingDate, notes: rowNotes }),
+				)
+				.pipe(Effect.catch(() => Effect.void));
+		}
+		const rowNumbers = unsortedRowNumbers(fiscalDecisions);
+		if (rowNumbers.length > 0) {
+			yield* alert
+				.sendAlert(
+					formatUnsortedDecisionsAlert({
+						bodyName,
+						meetingDate,
+						rowNumbers,
+						total: fiscalDecisions.length,
+					}),
+				)
+				.pipe(Effect.catch(() => Effect.void));
+		}
 	});
 }
 
@@ -725,6 +741,7 @@ function regenerateAndAlert(input: {
 				newlyHeld: regeneration.newlyHeld,
 				prePublish: regeneration.prePublish,
 				rowNotes: regeneration.rowNotes,
+				fiscalDecisions: regeneration.fiscalDecisions,
 			});
 		}
 	});
@@ -846,6 +863,7 @@ function matchDocumentsToMeeting(input: {
 			newlyHeld,
 			prePublish: summary.prePublish,
 			rowNotes: summary.rowNotes,
+			fiscalDecisions: summary.fiscalDecisions,
 		});
 		return { settled: true };
 	});
@@ -1133,6 +1151,7 @@ function processEgovListing(
 			newlyHeld: stored.newlyHeld,
 			prePublish: summary.prePublish,
 			rowNotes: summary.rowNotes,
+			fiscalDecisions: summary.fiscalDecisions,
 		});
 
 		return { processed: 1, errors: 0 };
@@ -1400,6 +1419,7 @@ function processFinalsiteListing(
 			newlyHeld: stored.newlyHeld,
 			prePublish: summary.prePublish,
 			rowNotes: summary.rowNotes,
+			fiscalDecisions: summary.fiscalDecisions,
 		});
 
 		return { processed: 1, errors: 0 };
@@ -1779,6 +1799,7 @@ function processYouTubeVideo(
 			newlyHeld: meeting.newlyHeld,
 			prePublish: summary.prePublish,
 			rowNotes: summary.rowNotes,
+			fiscalDecisions: summary.fiscalDecisions,
 		});
 
 		yield* storage.storeTranscript({

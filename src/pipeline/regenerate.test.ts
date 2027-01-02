@@ -473,6 +473,27 @@ describe("regenerateBodySummaries", () => {
 		]);
 	});
 
+	it("reports the rebuilt decisions that have no kind, by row number", async () => {
+		const [decision] = REGENERATED.fiscalDecisions;
+		const context = await setup({
+			documents: [MINUTES],
+			result: {
+				...REGENERATED,
+				fiscalDecisions: [decision, { ...decision, label: null }],
+			},
+		});
+		await combine(context);
+
+		expect(await regenerateAll(context.layers)).toEqual([
+			{
+				meetingId: context.meeting.id,
+				date: "2025-05-27",
+				outcome: "regenerated",
+				unsortedRows: [2],
+			},
+		]);
+	});
+
 	it("summarizes again each meeting of the body whose summary was built from documents and a transcript", async () => {
 		const context = await setup({ documents: [MINUTES] });
 		await combine(context);

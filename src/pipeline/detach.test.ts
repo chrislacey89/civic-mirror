@@ -74,7 +74,12 @@ async function setup(options: {
 
 	const calls: SummarizationInput[] = [];
 	/** Set `failing` to make the next summarize calls fail. */
-	const summarizer: { failing: boolean; rowNotes: readonly RowNote[] } = {
+	const summarizer: {
+		failing: boolean;
+		rowNotes: readonly RowNote[];
+		fiscalDecisions: SummarizationResult["fiscalDecisions"];
+	} = {
+		fiscalDecisions: REGENERATED.fiscalDecisions,
 		failing: false,
 		rowNotes: [],
 	};
@@ -86,7 +91,11 @@ async function setup(options: {
 					? Effect.fail(
 							new LlmError({ model: "regenerating-model", message: "down" }),
 						)
-					: Effect.succeed({ ...REGENERATED, rowNotes: summarizer.rowNotes });
+					: Effect.succeed({
+							...REGENERATED,
+							rowNotes: summarizer.rowNotes,
+							fiscalDecisions: summarizer.fiscalDecisions,
+						});
 			}),
 		rewrite: () => Effect.die("rewrite is not used by detach"),
 	});
@@ -197,6 +206,21 @@ describe("detachDocumentAndRegenerate", () => {
 			outcome: "detached",
 			regenerated: true,
 			rowNotes: summarizer.rowNotes,
+		});
+	});
+
+	it("reports the rebuilt decisions that have no kind, by row number", async () => {
+		const { summarizer, detach } = await setup({
+			documents: [AUGUST_MINUTES, JULY_MINUTES],
+		});
+		summarizer.fiscalDecisions = REGENERATED.fiscalDecisions.map(
+			(decision) => ({ ...decision, label: null }),
+		);
+
+		expect(await detach(JULY_URL)).toEqual({
+			outcome: "detached",
+			regenerated: true,
+			unsortedRows: [1],
 		});
 	});
 

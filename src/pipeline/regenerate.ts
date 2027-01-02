@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { unsortedRowNumbers } from "#/lib/money-kind.ts";
 import { newPublication } from "#/pipeline/checks/prePublish.ts";
 import type { RowNote } from "#/pipeline/checks/rowNames.ts";
 import type { GateId, PrePublishOutcome } from "#/pipeline/checks/types.ts";
@@ -9,7 +10,10 @@ import {
 	StorageService,
 	type SummaryScope,
 } from "#/pipeline/services/StorageService.ts";
-import { SummarizationService } from "#/pipeline/services/SummarizationService.ts";
+import {
+	type LabelledDecision,
+	SummarizationService,
+} from "#/pipeline/services/SummarizationService.ts";
 import {
 	fingerprintOfSources,
 	kindsOfReadableSources,
@@ -103,6 +107,7 @@ function regenerateMeetingSummary(input: {
 			newlyHeld,
 			prePublish: summary.prePublish,
 			rowNotes: summary.rowNotes,
+			fiscalDecisions: summary.fiscalDecisions,
 		};
 	});
 }
@@ -116,6 +121,8 @@ type Regeneration =
 			prePublish: PrePublishOutcome;
 			/** The names found in the rebuilt rows. */
 			rowNotes: readonly RowNote[];
+			/** The rebuilt rows, in the order they were stored. */
+			fiscalDecisions: readonly LabelledDecision[];
 	  };
 
 /** What became of one meeting in a `regenerateBodySummaries` run. */
@@ -129,6 +136,8 @@ type RegenerationOutcome = {
 	heldGates?: readonly GateId[];
 	/** The names found in the rebuilt rows, when there were any. */
 	rowNotes?: readonly RowNote[];
+	/** The numbers of the rebuilt decisions with no kind, when there were any. */
+	unsortedRows?: readonly number[];
 };
 
 /**
@@ -167,19 +176,20 @@ function regenerateBodySummaries(input: {
 				force: true,
 				evenUnfingerprinted: input.scope === "all",
 			}).pipe(
-				Effect.map((regeneration) =>
-					regeneration.regenerated
-						? {
-								outcome: "regenerated" as const,
-								...(regeneration.prePublish.kind === "held"
-									? { heldGates: regeneration.prePublish.gateFails }
-									: {}),
-								...(regeneration.rowNotes.length > 0
-									? { rowNotes: regeneration.rowNotes }
-									: {}),
-							}
-						: { outcome: "skipped" as const },
-				),
+				Effect.map((regeneration) => {
+					if (!regeneration.regenerated) return { outcome: "skipped" as const };
+					const unsortedRows = unsortedRowNumbers(regeneration.fiscalDecisions);
+					return {
+						outcome: "regenerated" as const,
+						...(regeneration.prePublish.kind === "held"
+							? { heldGates: regeneration.prePublish.gateFails }
+							: {}),
+						...(regeneration.rowNotes.length > 0
+							? { rowNotes: regeneration.rowNotes }
+							: {}),
+						...(unsortedRows.length > 0 ? { unsortedRows } : {}),
+					};
+				}),
 				Effect.catchTag("LlmError", (error) =>
 					Effect.succeed({
 						outcome: "failed" as const,

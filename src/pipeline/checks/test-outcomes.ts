@@ -1,19 +1,34 @@
-import type { SummarizationResult } from "#/pipeline/services/SummarizationService.ts";
+import type { LabelFn } from "#/pipeline/services/KindLabeller.ts";
+import type {
+	LabelledDecision,
+	SummarizationResult,
+} from "#/pipeline/services/SummarizationService.ts";
 import type { LabelledSource } from "#/pipeline/sources.ts";
 import { checkDraft, toPublication } from "./prePublish.ts";
 import type { SummaryPublication, WriteUp } from "./types.ts";
 
 /**
  * A summarizer result as the service would return it: its text put through
- * the pre-publish check. For tests that stub the summarizer.
+ * the pre-publish check. For tests that stub the summarizer. A decision given
+ * without a label is labelled, so only a test about labels sees one missing.
  */
 export function summarized(
-	result: Omit<SummarizationResult, "prePublish" | "rowNotes"> &
-		Partial<Pick<SummarizationResult, "rowNotes">>,
+	result: Omit<
+		SummarizationResult,
+		"fiscalDecisions" | "prePublish" | "rowNotes"
+	> &
+		Partial<Pick<SummarizationResult, "rowNotes">> & {
+			fiscalDecisions: (Omit<LabelledDecision, "label"> &
+				Partial<Pick<LabelledDecision, "label">>)[];
+		},
 ): SummarizationResult {
 	return {
 		rowNotes: [],
 		...result,
+		fiscalDecisions: result.fiscalDecisions.map((decision) => ({
+			label: { moneyKind: "spending", amountIsRate: false },
+			...decision,
+		})),
 		prePublish: checkDraft({
 			draft: {
 				highlights: result.highlights,
@@ -59,3 +74,6 @@ export const PUBLISHED: SummaryPublication = {
 	runId: "test-run",
 	rounds: [],
 };
+
+/** A labeller for tests of something else: no decision gets a label. */
+export const LABELS_NOTHING: LabelFn = async ({ rows }) => rows.map(() => null);
