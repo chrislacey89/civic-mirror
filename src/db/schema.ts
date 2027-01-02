@@ -7,6 +7,7 @@ import {
 	uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import type { DramaCategory, DramaLevel } from "../lib/drama-levels";
+import type { MoneyKind } from "../lib/money-kind";
 import type {
 	CheckReport,
 	GateId,
@@ -255,6 +256,9 @@ export const summaryRounds = sqliteTable(
  *
  * The `confidence` field (0.0–1.0) lets the UI visually distinguish
  * high-confidence decisions from uncertain ones.
+ *
+ * `moneyKind`, `amountIsRate` and `kindSetBy` are all null, for a decision not
+ * yet sorted, or all set. StorageService rejects a row that sets only some.
  */
 export const fiscalDecisions = sqliteTable("fiscal_decisions", {
 	id: integer({ mode: "number" }).primaryKey({ autoIncrement: true }),
@@ -275,6 +279,10 @@ export const fiscalDecisions = sqliteTable("fiscal_decisions", {
 	isRecurring: integer("is_recurring", { mode: "boolean" })
 		.notNull()
 		.default(false),
+	moneyKind: text("money_kind").$type<MoneyKind>(),
+	/** True when `amount` is a price to multiply by a count. */
+	amountIsRate: integer("amount_is_rate", { mode: "boolean" }),
+	kindSetBy: text("kind_set_by").$type<"model" | "person">(),
 	createdAt: integer("created_at", { mode: "timestamp" }).default(
 		sql`(unixepoch())`,
 	),
