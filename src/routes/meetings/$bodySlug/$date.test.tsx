@@ -2,6 +2,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MeetingDetail } from "#/db/queries.ts";
+import { MONEY_KIND_NAMES, type MoneyKind } from "#/lib/money-kind.ts";
 import { MeetingDetailView } from "./$date.tsx";
 
 afterEach(cleanup);
@@ -44,6 +45,8 @@ function makeMeeting(overrides: Partial<MeetingDetail> = {}): MeetingDetail {
 				ordinanceNumber: null,
 				confidence: 0.95,
 				isRecurring: false,
+				moneyKind: null,
+				amountIsRate: null,
 			},
 		],
 		budgetDiscussions: [],
@@ -174,6 +177,38 @@ describe("MeetingDetailView — decisions with no stated amount", () => {
 	});
 });
 
+describe("MeetingDetailView — kinds of money", () => {
+	const base = makeMeeting().fiscalDecisions[0];
+	const renderWith = (kind: Pick<typeof base, "moneyKind" | "amountIsRate">) =>
+		render(
+			<MeetingDetailView
+				meeting={makeMeeting({ fiscalDecisions: [{ ...base, ...kind }] })}
+			/>,
+		);
+
+	it.each(
+		Object.entries(MONEY_KIND_NAMES) as [MoneyKind, string][],
+	)("tags a %s decision %s", (moneyKind, name) => {
+		renderWith({ moneyKind, amountIsRate: false });
+		expect(screen.getByText(name)).toBeDefined();
+		expect(screen.queryByText("Rate")).toBeNull();
+	});
+
+	it("tags a rate beside its kind", () => {
+		renderWith({ moneyKind: "spending", amountIsRate: true });
+		expect(screen.getByText("Spending")).toBeDefined();
+		expect(screen.getByText("Rate")).toBeDefined();
+	});
+
+	it("shows no kind tag on a decision with no kind", () => {
+		renderWith({ moneyKind: null, amountIsRate: null });
+		for (const name of Object.values(MONEY_KIND_NAMES)) {
+			expect(screen.queryByText(name)).toBeNull();
+		}
+		expect(screen.queryByText("Rate")).toBeNull();
+	});
+});
+
 describe("MeetingDetailView — headline total", () => {
 	const base = makeMeeting().fiscalDecisions[0];
 
@@ -292,6 +327,8 @@ describe("MeetingDetailView — ocr branch", () => {
 							ordinanceNumber: null,
 							confidence: 0.7,
 							isRecurring: false,
+							moneyKind: null,
+							amountIsRate: null,
 						},
 						{
 							title: "B",
@@ -306,6 +343,8 @@ describe("MeetingDetailView — ocr branch", () => {
 							ordinanceNumber: null,
 							confidence: 0.7,
 							isRecurring: false,
+							moneyKind: null,
+							amountIsRate: null,
 						},
 					],
 				})}
